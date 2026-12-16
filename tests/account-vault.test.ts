@@ -707,4 +707,100 @@ describe('AccountVault Unit Tests', () => {
     expect(enriched.accounts[0].userTierName).toBe('Google AI Pro · Trial');
     expect(enriched.accounts[0].quota?.userTierName).toBe('Google AI Pro · Trial');
   });
+
+  test('supports slotted antigravity-unified slot and antigravity-unified-session flag switching', () => {
+    const makePayload = (email: string, tok: string, unified?: boolean) =>
+      'go-keyring-base64:' +
+      Buffer.from(
+        JSON.stringify({
+          id_token_email: email,
+          token: tok,
+          ...(unified ? { unified: true } : {})
+        })
+      ).toString('base64');
+
+    const unifiedActivePayload = makePayload('unified@example.com', 'tok_unified_fresh', true);
+    const legacySavedPayload = makePayload('legacy@example.com', 'tok_legacy', false);
+    const flagPath = path.join(tempDir, 'antigravity-unified-session');
+    fs.writeFileSync(flagPath, '');
+    fs.writeFileSync(
+      fakeAppStoragePath,
+      JSON.stringify({ 'agy.onboarding.lastLoginUsername': 'unified@example.com' })
+    );
+
+    const fakeKeychainStorage: Record<string, string> = {
+      'gemini:antigravity-unified': unifiedActivePayload,
+      'gemini:antigravity': legacySavedPayload
+    };
+
+    const mockExec = (args: string[]) => {
+      if (args[0] === 'find-generic-password') {
+        const val = fakeKeychainStorage[`${args[2]}:${args[4]}`];
+        if (!val) throw new Error('Not found');
+        return val;
+      }
+      if (args[0] === 'add-generic-password') {
+        const sIdx = args.indexOf('-s');
+        const aIdx = args.indexOf('-a');
+        const wIdx = args.indexOf('-w');
+        fakeKeychainStorage[`${args[sIdx + 1]}:${args[aIdx + 1]}`] = args[wIdx + 1];
+        return '';
+      }
+      if (args[0] === 'delete-generic-password') {
+        const sIdx = args.indexOf('-s');
+        const aIdx = args.indexOf('-a');
+        delete fakeKeychainStorage[`${args[sIdx + 1]}:${args[aIdx + 1]}`];
+        return '';
+      }
+      throw new Error(`Unexpected command: ${args.join(' ')}`);
+    };
+
+    const vault = new AccountVault({
+      storageDir: tempDir,
+      appStoragePath: fakeAppStoragePath,
+      unifiedSessionFlagPath: flagPath,
+      execKeychainCmd: mockExec
+    });
+
+    // Seed legacy account in vault while active session is unified in Keychain
+    fs.writeFileSync(
+      vault.getVaultPath(),
+      JSON.stringify({
+        version: 1,
+        accounts: {
+          'legacy@example.com': {
+            email: 'legacy@example.com',
+            savedAt: 100,
+            lastUsedAt: 100,
+            keychainPayload: legacySavedPayload
+          }
+        }
+      })
+    );
+
+    const listed1 = vault.listAccounts();
+    expect(listed1.appCurrentEmail).toBe('unified@example.com');
+    expect(listed1.currentEmail).toBe('unified@example.com');
+
+    // Switch from unified account -> legacy account: clears flag and unified slot
+    const switchToLegacy = vault.switchAccount('legacy@example.com', 'app');
+    expect(switchToLegacy.success).toBe(true);
+    expect(fs.existsSync(flagPath)).toBe(false);
+    expect(fakeKeychainStorage['gemini:antigravity']).toBe(legacySavedPayload);
+    expect(fakeKeychainStorage['gemini:antigravity-unified']).toBeUndefined();
+    expect(
+      JSON.parse(fs.readFileSync(fakeAppStoragePath, 'utf8'))['agy.onboarding.lastLoginUsername']
+    ).toBe('legacy@example.com');
+
+    // Switch back to unified account: restores flag, writes unified slot, clears legacy slot
+    const switchToUnified = vault.switchAccount('unified@example.com', 'app');
+    expect(switchToUnified.success).toBe(true);
+    expect(fs.existsSync(flagPath)).toBe(true);
+    expect(fakeKeychainStorage['gemini:antigravity-unified']).toBe(unifiedActivePayload);
+    expect(fakeKeychainStorage['gemini:antigravity']).toBeUndefined();
+
+    const listed2 = vault.listAccounts();
+    expect(listed2.appCurrentEmail).toBe('unified@example.com');
+    expect(listed2.accounts.find((a) => a.email === 'unified@example.com')?.isCurrent).toBe(true);
+  });
 });

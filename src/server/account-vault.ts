@@ -22,6 +22,18 @@ export const KEYCHAIN_ACCOUNT_BY_SOURCE: Record<AccountClientSource, string> = {
   cli: 'antigrav_cli'
 };
 
+export const KEYCHAIN_UNIFIED_APP_ACCOUNT = 'antigravity-unified';
+
+export function resolveUnifiedSessionFlagPath(homeDir: string = os.homedir()): string {
+  const override = process.env.ANTIGRAVITY_UNIFIED_SESSION_FLAG_PATH?.trim();
+  if (override) return override;
+  return path.join(homeDir, '.gemini', 'antigravity-unified-session');
+}
+
+export function isUnifiedKeychainPayload(raw: string): boolean {
+  return parseKeychainPayload(raw)?.rawJson?.unified === true;
+}
+
 export interface SavedAccountProfile {
   email: string;
   displayName?: string;
@@ -62,6 +74,7 @@ export interface AccountVaultOptions {
   storageDir?: string;
   appStoragePath?: string;
   cliLogPath?: string;
+  unifiedSessionFlagPath?: string;
   runtimeSource?: AccountClientSource;
   allowCliKeychainRead?: boolean;
   platform?: NodeJS.Platform;
@@ -106,6 +119,7 @@ export class AccountVault {
   private readonly vaultPath: string;
   private readonly appStoragePath: string;
   private readonly cliLogPath: string;
+  private readonly unifiedSessionFlagPath: string;
   private readonly runtimeSource: AccountClientSource;
   private readonly allowCliKeychainRead: boolean;
   private readonly platform: NodeJS.Platform;
@@ -128,6 +142,12 @@ export class AccountVault {
         : options?.appStoragePath || options?.execKeychainCmd
           ? ''
           : resolveAntigravityCliLogPath();
+    this.unifiedSessionFlagPath =
+      options?.unifiedSessionFlagPath !== undefined
+        ? options.unifiedSessionFlagPath
+        : options?.appStoragePath || options?.execKeychainCmd
+          ? path.join(this.storageDir, 'antigravity-unified-session')
+          : resolveUnifiedSessionFlagPath();
     this.runtimeSource = options?.runtimeSource || 'app';
     this.allowCliKeychainRead =
       options?.allowCliKeychainRead ??
@@ -296,6 +316,58 @@ export class AccountVault {
     this.invalidateKeychainCache(keychainAccount);
   }
 
+  private deleteKeychainSlotBestEffort(keychainAccount: string): void {
+    try {
+      this.execKeychain([
+        'delete-generic-password',
+        '-s',
+        'gemini',
+        '-a',
+        keychainAccount
+      ]);
+    } catch {
+      // Non-fatal: slot may not exist or mock/host ACL may decline deletion.
+    }
+    this.invalidateKeychainCache(keychainAccount);
+  }
+
+  private isUnifiedSessionActive(): boolean {
+    return Boolean(this.unifiedSessionFlagPath) && fs.existsSync(this.unifiedSessionFlagPath);
+  }
+
+  private syncUnifiedSessionFlag(enable: boolean): void {
+    if (!this.unifiedSessionFlagPath) return;
+    if (enable) {
+      if (!fs.existsSync(this.unifiedSessionFlagPath)) {
+        writeFileAtomicSync(this.unifiedSessionFlagPath, '', 0o600);
+      }
+      return;
+    }
+    try {
+      if (fs.existsSync(this.unifiedSessionFlagPath)) {
+        fs.unlinkSync(this.unifiedSessionFlagPath);
+      }
+    } catch (err) {
+      console.warn('[AccountVault] Failed to remove unified session flag (non-fatal):', err);
+    }
+  }
+
+  private readActiveAppKeychainSlot(
+    bypassCache = false
+  ): { email: string; payload: string } | null {
+    const preferUnified = this.isUnifiedSessionActive();
+    const primarySlot = preferUnified
+      ? KEYCHAIN_UNIFIED_APP_ACCOUNT
+      : KEYCHAIN_ACCOUNT_BY_SOURCE.app;
+    const secondarySlot = preferUnified
+      ? KEYCHAIN_ACCOUNT_BY_SOURCE.app
+      : KEYCHAIN_UNIFIED_APP_ACCOUNT;
+    return (
+      this.readKeychainSlot(primarySlot, bypassCache) ||
+      this.readKeychainSlot(secondarySlot, bypassCache)
+    );
+  }
+
   private findSavedAccountKey(vault: AccountVaultData, email: string): string | null {
     if (vault.accounts[email]) return email;
     const lower = email.toLowerCase();
@@ -325,7 +397,7 @@ export class AccountVault {
     }
 
     if (this.switchingSupported) {
-      const appKeychain = this.readKeychainSlot(KEYCHAIN_ACCOUNT_BY_SOURCE.app);
+      const appKeychain = this.readActiveAppKeychainSlot();
       if (appKeychain) return appKeychain;
     }
 
@@ -374,7 +446,12 @@ export class AccountVault {
     email: string;
   } {
     this.assertSwitchingSupported();
-    this.invalidateKeychainCache(KEYCHAIN_ACCOUNT_BY_SOURCE[source]);
+    if (source === 'app') {
+      this.invalidateKeychainCache(KEYCHAIN_ACCOUNT_BY_SOURCE.app);
+      this.invalidateKeychainCache(KEYCHAIN_UNIFIED_APP_ACCOUNT);
+    } else {
+      this.invalidateKeychainCache(KEYCHAIN_ACCOUNT_BY_SOURCE[source]);
+    }
     const current = this.getCurrentKeychainAccount(source);
     if (!current || !current.email || !current.payload) {
       throw new Error(`No active Antigravity credentials found in ${source} Keychain to save.`);
@@ -556,10 +633,17 @@ export class AccountVault {
     email: string,
     payload: string
   ): void {
-    const keychainAccount = KEYCHAIN_ACCOUNT_BY_SOURCE[source];
-    this.writeKeychainSlot(keychainAccount, payload);
-
     if (source === 'app') {
+      if (isUnifiedKeychainPayload(payload)) {
+        this.writeKeychainSlot(KEYCHAIN_UNIFIED_APP_ACCOUNT, payload);
+        this.syncUnifiedSessionFlag(true);
+        this.deleteKeychainSlotBestEffort(KEYCHAIN_ACCOUNT_BY_SOURCE.app);
+      } else {
+        this.writeKeychainSlot(KEYCHAIN_ACCOUNT_BY_SOURCE.app, payload);
+        this.syncUnifiedSessionFlag(false);
+        this.deleteKeychainSlotBestEffort(KEYCHAIN_UNIFIED_APP_ACCOUNT);
+      }
+
       try {
         if (fs.existsSync(this.appStoragePath)) {
           const raw = fs.readFileSync(this.appStoragePath, 'utf8');
@@ -570,7 +654,10 @@ export class AccountVault {
       } catch (err) {
         console.warn('[AccountVault] Failed to update app_storage.json (non-fatal):', err);
       }
+      return;
     }
+
+    this.writeKeychainSlot(KEYCHAIN_ACCOUNT_BY_SOURCE[source], payload);
   }
 
   /**
@@ -601,7 +688,10 @@ export class AccountVault {
 
     for (const src of requestedTargets) {
       if (src === 'cli' && !this.allowCliKeychainRead) continue;
-      const currentCred = this.readKeychainSlot(KEYCHAIN_ACCOUNT_BY_SOURCE[src], true);
+      const currentCred =
+        src === 'app'
+          ? this.readActiveAppKeychainSlot(true)
+          : this.readKeychainSlot(KEYCHAIN_ACCOUNT_BY_SOURCE[src], true);
       if (currentCred) {
         this.captureCredentialIntoVault(vault, currentCred, now);
       }

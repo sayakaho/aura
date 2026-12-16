@@ -47,7 +47,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Language Server process is ready (bounded by waitRestartMs).
  */
 export async function restartLanguageServer(options?: RestartLanguageServerOptions): Promise<boolean> {
-  const waitRestartMs = Math.max(0, options?.waitRestartMs ?? 2500);
+  const waitRestartMs = Math.max(0, options?.waitRestartMs ?? 4500);
   const lsAddress = options?.lsAddress || process.env.ANTIGRAVITY_LS_ADDRESS;
   const csrfToken = options?.csrfToken || process.env.ANTIGRAVITY_CSRF_TOKEN;
   const fetchImpl = options?.fetchFn || fetch;
