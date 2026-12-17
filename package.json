@@ -1,6 +1,6 @@
 {
   "name": "aura-dashboard",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Antigravity deep performance analytics, Claude-inspired typography, and interface design suite",
   "type": "module",
   "bin": {

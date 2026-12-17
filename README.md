@@ -203,7 +203,6 @@ On first launch, Aura initializes persistent config and cache directories (overr
 | `agent.json` | Config | `aura agent` remote server URL, token, device ID, and privacy settings |
 | `hub/` (or `--data-dir`) | Config / Custom | Self-hosted Hub persistent store (`aura_hub.db` + `objects/` compressed archives) |
 | `custom.css` / `custom.js` | Config | Host plugin custom stylesheet and top-level extension script |
-| `i18n.override.json` | Config | Custom overrides merged over the active host locale dictionary |
 | `accounts_vault.json` | Config | Credential vault metadata for Google multi-account switching |
 | `account_timeline*.json` / `quota_*.json` | Config | IDE/CLI account timelines and 5h / 7d quota capacity calibration state |
 | `aura_requests_index.db` / `aura_analytics_cache_v20.json` | Cache | Rebuildable local SQLite request index and analytics aggregation cache |
@@ -252,7 +251,7 @@ aura/
 │   ├── cloud/                      # Remote backend (shared handler, SQLite/FS Hub server, CF Worker/Access)
 │   ├── harness/                    # Multi-harness adapter registry (Antigravity, Claude Code)
 │   ├── harness-targets/            # Harness plugin manifest generators (antigravity, claude-code)
-│   ├── injection/                  # Antigravity host runtime, styles/, locales/, capsules & context card
+│   ├── injection/                  # Antigravity host runtime, styles/, capsules & context card
 │   ├── panel/                      # Antigravity Auxiliary Pane Preferences frontend
 │   ├── presets/                    # Default templates for persistent user config
 │   ├── server/                     # Local Web server, Sidecar, analytics/ engine, MCP Bridge, healer & CDP

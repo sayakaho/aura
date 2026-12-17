@@ -189,7 +189,6 @@ jobs:
               "dist/plugins/antigravity/sidecars/dashboard/user/config.json",
               "dist/plugins/antigravity/sidecars/dashboard/user/custom.css",
               "dist/plugins/antigravity/sidecars/dashboard/user/custom.js",
-              "dist/plugins/antigravity/sidecars/dashboard/user/i18n.override.json",
               "dist/plugins/claude-code/.claude-plugin/plugin.json",
               "dist/plugins/claude-code/.mcp.json",
               "dist/plugins/claude-code/commands/agy.md",

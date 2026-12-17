@@ -2,6 +2,18 @@
 
 All notable changes to **Aura** will be documented in this file.
 
+## [0.6.1] - 2026-12-17
+
+### Added
+- **Full Antigravity Native Language Support**: Expanded `AuraConfig.language` and the Sidecar UI Language selector to cover all 16 built-in Antigravity locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `de`, `it`, `es`, `pt-BR`, `ru`, `vi`, `id`, `th`, `tr`, `en-XA`) alongside `default`, with automatic normalization from legacy `'ja-JP'` / `'ko-KR'` values.
+
+### Changed
+- **Native Host i18n Delegation & Built-in DOM Dictionary Removal**: Removed Aura's host DOM translation engine (`src/injection/i18n.ts`, `src/injection/locales/*`, `i18n.override.json`) in favor of Antigravity's native `enable-i18n` flag and `window.__APP_CONFIG__.locale` injection in `setupExperiments()`, while keeping Sidecar panel and Aura-injected widget localizations synchronized via `resolveWidgetLocale()`.
+- **CDP New-Document Script Lifecycle**: Replaced accumulated `Page.addScriptToEvaluateOnNewDocument` registrations with prior-script removal in `CdpManager` and instance-scoped `__APP_CONFIG__` proxy re-hooking.
+
+### Fixed
+- **Account Vault Keychain Slot & Session Flag**: Added support for the `antigravity-unified` keychain slot and Language Server session flag.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

@@ -203,7 +203,6 @@ bun run deploy:cloud
 | `agent.json` | 配置目录 | `aura agent` 远端服务端地址、Token、设备 ID 与隐私策略配置 |
 | `hub/`（或 `--data-dir`） | 配置目录 / 自定义 | 自托管 Hub 模式的持久化数据目录（`aura_hub.db` 与 `objects/` 压缩归档） |
 | `custom.css` / `custom.js` | 配置目录 | 宿主插件自定义样式表与顶层扩展脚本 |
-| `i18n.override.json` | 配置目录 | 覆盖宿主激活语言词典的自定义词条 |
 | `accounts_vault.json` | 配置目录 | Google 多账号快切凭据保险库元数据 |
 | `account_timeline*.json` / `quota_*.json` | 配置目录 | IDE 与 CLI 账号时间线及 5h / 7d 配额容量校准状态 |
 | `aura_requests_index.db` / `aura_analytics_cache_v20.json` | 缓存目录 | 可重建的本地 SQLite 请求明细索引与聚合缓存 |
