@@ -48,7 +48,6 @@ export interface ModulesConfig {
 }
 
 export interface ResolvedRuntimeModules extends ModulesConfig {
-  i18n: boolean;
   metrics: boolean;
   composerWaxSeal: boolean;
   composerCollinear: boolean;
@@ -80,13 +79,33 @@ export interface SelectorsConfig {
   inputBoxId: string;
   branchPillInBox: string;
   homeGreeting: string;
-  excludeI18n: string;
 }
+
+export type HostLocale =
+  | 'en'
+  | 'zh-CN'
+  | 'zh-TW'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'it'
+  | 'es'
+  | 'pt-BR'
+  | 'ru'
+  | 'vi'
+  | 'id'
+  | 'th'
+  | 'tr'
+  | 'en-XA';
+
+export type AuraLanguage = 'default' | HostLocale;
+export type WidgetLocale = 'default' | 'zh-CN' | 'ja-JP' | 'ko-KR';
 
 export interface AuraConfig {
   enabled: boolean;
   channel: 'auto' | 'light' | 'dark';
-  language: 'default' | 'zh-CN' | 'ja-JP' | 'ko-KR';
+  language: AuraLanguage;
   presets: PresetConfig;
   composer: ComposerConfig;
   typography: TypographyConfig;
@@ -724,7 +743,6 @@ export interface BootPayload {
   customCss: string;
   themeVars: Record<string, string>;
   advanced: AdvancedConfig;
-  i18nDict: Record<string, string>;
   modules: ResolvedRuntimeModules;
   selectors: SelectorsConfig;
   config: AuraConfig;
@@ -737,7 +755,6 @@ export interface EmbeddedAssets {
   panelJs: string;
   coreThemeCss: string;
   coreRuntimeJs: string;
-  coreI18n: Record<string, string>;
   webHtml?: string;
   webCss?: string;
   webJs?: string;

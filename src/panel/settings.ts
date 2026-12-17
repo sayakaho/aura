@@ -1,3 +1,4 @@
+import { normalizeLanguage } from '../shared/config-schema';
 import type { AuraConfig, DeepPartial, PanelConfigDTO } from '../types';
 import { applyPanelTranslations, t } from './i18n';
 import { detectEffectiveTheme, syncPreset } from './theme-sync';
@@ -349,9 +350,7 @@ export function bindSettingsControls(): void {
   const langSelect = document.getElementById('select-language') as HTMLSelectElement | null;
   let langDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   langSelect?.addEventListener('change', () => {
-    const val = langSelect.value;
-    const language: AuraConfig['language'] =
-      val === 'zh-CN' || val === 'ja-JP' || val === 'ko-KR' ? val : 'default';
+    const language = normalizeLanguage(langSelect.value, 'default');
     applyPanelTranslations(language);
 
     if (langDebounceTimer) clearTimeout(langDebounceTimer);

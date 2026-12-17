@@ -6,12 +6,6 @@ import type {
   TitlebarQuickActionsConfig
 } from '../types';
 
-export interface OrigTextRecord {
-  origRaw: string;
-  lastVal: string;
-  ver: string;
-}
-
 export interface ElectronNativeBridge {
   zoomIn?: () => void;
   zoomOut?: () => void;
@@ -31,7 +25,6 @@ export interface AuraPatchContext {
   modules: BootPayload['modules'];
   features: BootPayload['modules'];
   themeVars: Record<string, string>;
-  dict: Record<string, string>;
   readonly metrics: LiveMetricsPayload | null;
   syncPreset: () => void;
   ensureMetricsPill: (forceLayout?: boolean) => HTMLElement | null;
@@ -44,10 +37,6 @@ export interface AuraGlobals {
   __ag_experiments_sig?: string;
   __ag_applied_theme_vars?: string[];
   __ag_last_boot_preset?: string;
-  __ag_orig_text_map?: WeakMap<Text, OrigTextRecord>;
-  __ag_i18n_observer?: { disconnect: () => void } | null;
-  __ag_i18n_cleanup?: (() => void) | null;
-  __ag_i18n_dict?: Record<string, string>;
   __ag_cleanup_registry?: Map<string, () => void>;
   __ag_settings_click_fn?: ((e: Event) => void) | null;
   __ag_settings_guard_installed?: boolean;
@@ -101,7 +90,9 @@ export interface AuraGlobals {
   __ag_labs_dev_mode?: boolean;
   __ag_release_channel?: string;
   __ag_is_byoa?: boolean;
+  __ag_app_locale?: string;
   __ag_app_config_hooked?: boolean;
+  __ag_app_config_hook_token?: object;
   __ag_early_boot_intercepted?: boolean;
   __ag_early_boot_missed?: boolean;
   __ag_adv_arch_params?: Record<string, string | null>;
@@ -117,6 +108,7 @@ export interface AuraGlobals {
     appVersion?: string;
     releaseChannel?: string;
     devMode?: boolean;
+    locale?: string;
     [key: string]: unknown;
   };
   nativeStorage?: NativeStorageBridge;

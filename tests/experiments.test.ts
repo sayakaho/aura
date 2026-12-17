@@ -444,4 +444,50 @@ describe('setupExperiments & StorageEvent synchronization', () => {
       }
     }
   });
+
+  test('injects __APP_CONFIG__.locale and enable-i18n flag for non-default languages and cleans up on default', async () => {
+    const { setupExperiments } = await import('../src/injection/experiments');
+    const win = (globalThis as Record<string, unknown>).window as Record<string, unknown>;
+    win.__APP_CONFIG__ = { productName: 'antigravity', devMode: false };
+
+    setupExperiments(
+      {
+        labsDeveloperMode: true,
+        experimentalFlags: { ...DEFAULT_EXPERIMENTAL_FLAGS }
+      },
+      'zh-CN'
+    );
+
+    expect((win.__APP_CONFIG__ as { locale?: string }).locale).toBe('zh-CN');
+    expect(Object.keys(win.__APP_CONFIG__ as object)).toContain('locale');
+    const flagsZh = JSON.parse(mockStorage.getItem('jetski.developer.customFlagOverrides')!);
+    expect(flagsZh['enable-i18n']).toBe(true);
+
+    // Host re-assignment preserves locale
+    win.__APP_CONFIG__ = { productName: 'antigravity', devMode: false };
+    expect((win.__APP_CONFIG__ as { locale?: string }).locale).toBe('zh-CN');
+
+    // Host locales such as fr / zh-TW / pt-BR / en are forwarded directly
+    setupExperiments(
+      {
+        labsDeveloperMode: true,
+        experimentalFlags: { ...DEFAULT_EXPERIMENTAL_FLAGS }
+      },
+      'zh-TW'
+    );
+    expect((win.__APP_CONFIG__ as { locale?: string }).locale).toBe('zh-TW');
+
+    // Reverting to default removes locale and enable-i18n override
+    setupExperiments(
+      {
+        labsDeveloperMode: true,
+        experimentalFlags: { ...DEFAULT_EXPERIMENTAL_FLAGS }
+      },
+      'default'
+    );
+    expect((win.__APP_CONFIG__ as { locale?: string }).locale).toBeUndefined();
+    expect(Object.keys(win.__APP_CONFIG__ as object)).not.toContain('locale');
+    const flagsDef = JSON.parse(mockStorage.getItem('jetski.developer.customFlagOverrides')!);
+    expect(flagsDef['enable-i18n']).toBeUndefined();
+  });
 });

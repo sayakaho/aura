@@ -1,3 +1,4 @@
+import { resolveWidgetLocale } from '../shared/config-schema';
 import {
   applyLiveContextTotals,
   CONTEXT_CATEGORY_COLORS,
@@ -11,7 +12,8 @@ import type {
   ContextBreakdownCategory,
   ContextBreakdownData,
   ContextCategoryKey,
-  LiveMetricsPayload
+  LiveMetricsPayload,
+  WidgetLocale
 } from '../types';
 import {
   createRafScheduler,
@@ -20,8 +22,7 @@ import {
   unregisterCleanup,
   type RafScheduler
 } from './dom-hub';
-import { extractActiveCascadeId, isInLeftSidebar } from './host-bridge';
-import { readOriginalElementText } from './i18n';
+import { extractActiveCascadeId, isInLeftSidebar, readElementText } from './host-bridge';
 import { agGlobal } from './types';
 
 interface OverviewContextLocale {
@@ -40,7 +41,7 @@ interface OverviewContextLocale {
   categories: Record<ContextCategoryKey, string>;
 }
 
-const OVERVIEW_CTX_I18N: Record<AuraConfig['language'], OverviewContextLocale> = {
+const OVERVIEW_CTX_I18N: Record<WidgetLocale, OverviewContextLocale> = {
   default: {
     title: 'Context',
     usedLabel: (pct) => `${pct}% used`,
@@ -105,11 +106,8 @@ const OVERVIEW_CTX_I18N: Record<AuraConfig['language'], OverviewContextLocale> =
 
 export const OVERVIEW_CONTEXT_SECTION_ID = 'ag-overview-context-section';
 
-function getLocaleStrings(language: AuraConfig['language']): OverviewContextLocale {
-  if (language === 'zh-CN' || language === 'ja-JP' || language === 'ko-KR') {
-    return OVERVIEW_CTX_I18N[language];
-  }
-  return OVERVIEW_CTX_I18N.default;
+function getLocaleStrings(language: AuraConfig['language'] | WidgetLocale): OverviewContextLocale {
+  return OVERVIEW_CTX_I18N[resolveWidgetLocale(language)];
 }
 
 export function formatContextTokens(tokens: number): string {
@@ -571,7 +569,6 @@ export function renderOverviewContextSection(payload?: LiveMetricsPayload | null
     section = document.createElement('div');
     section.id = OVERVIEW_CONTEXT_SECTION_ID;
     section.className = 'p-1';
-    section.setAttribute('data-ag-no-i18n', 'true');
   }
   mountBelowOverviewRows(container, section);
 
@@ -642,7 +639,7 @@ function extractSidebarActiveProjectName(): string {
         ? prev
         : prev.querySelector('[data-testid="project-header"]');
       if (header) {
-        return readOriginalElementText(header);
+        return readElementText(header);
       }
     }
     cur = cur.parentElement;
@@ -672,18 +669,24 @@ function resolveTargetSettingsNavItem(dialog: HTMLElement): HTMLElement | null {
   return navItems.find((el) => el.getAttribute('data-testid') === 'settings-nav-item-Conversations') || null;
 }
 
+const SETTINGS_SECTION_ALIASES: Record<HostSettingsSection, ReadonlySet<string>> = {
+  Skills: new Set(['skills', 'skill', 'スキル', '스킬']),
+  Rules: new Set(['rules', '规则', 'ルール', '규칙']),
+  Plugins: new Set(['plugins', '插件', 'プラグイン', '플러그인'])
+};
+
 function findVisibleSettingsSectionButton(
   dialog: HTMLElement,
   sectionName: HostSettingsSection
 ): HTMLButtonElement | null {
-  const target = sectionName.toLowerCase();
+  const aliases = SETTINGS_SECTION_ALIASES[sectionName];
   const buttons = dialog.querySelectorAll<HTMLButtonElement>('button[aria-expanded]');
   for (let i = 0; i < buttons.length; i++) {
     const btn = buttons[i];
     if (btn.getBoundingClientRect().height <= 0) continue;
     const h3 = btn.querySelector('h3');
     if (!h3) continue;
-    if (readOriginalElementText(h3).toLowerCase() === target) {
+    if (aliases.has(readElementText(h3).toLowerCase())) {
       return btn;
     }
   }

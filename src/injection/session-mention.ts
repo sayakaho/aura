@@ -6,8 +6,9 @@
  *    or falls back to an identically styled top-layer popover when the host closes its menu.
  */
 
+import { resolveWidgetLocale } from '../shared/config-schema';
 import { escapeHtml } from '../shared/format';
-import type { AuraConfig } from '../types';
+import type { AuraConfig, WidgetLocale } from '../types';
 import {
   createRafScheduler,
   positionAnchoredSurface,
@@ -16,8 +17,75 @@ import {
   unregisterCleanup,
   type Disconnectable
 } from './dom-hub';
-import { getLocalePackage, type SessionMentionMessages } from './locales';
 import { agGlobal } from './types';
+
+interface SessionMentionMessages {
+  headerTitle: string;
+  headerHint: string;
+  emptyText: string;
+  loadingText: string;
+  currentWorkspaceBadge: string;
+  turnsLabel: (count: number) => string;
+  insertAction: string;
+  sendAction: string;
+  sendPlaceholder: (title: string) => string;
+  sendSubmit: string;
+  sendBack: string;
+  sendingText: string;
+  sentOk: string;
+  sendFailed: string;
+}
+
+const SESSION_MENTION_I18N: Partial<Record<WidgetLocale, SessionMentionMessages>> = {
+  'zh-CN': {
+    headerTitle: 'Claude Code 对话',
+    headerHint: 'Enter 引用 · Tab 发送 · Esc 关闭',
+    emptyText: '未找到匹配的 Claude Code 对话',
+    loadingText: '正在读取 Claude Code 会话...',
+    currentWorkspaceBadge: '当前工作区',
+    turnsLabel: (n) => `${n} 轮`,
+    insertAction: '引用',
+    sendAction: '直接发送',
+    sendPlaceholder: (title) => `发送消息到「${title}」...`,
+    sendSubmit: '发送',
+    sendBack: '返回列表',
+    sendingText: '正在派发给 Claude Code...',
+    sentOk: '已收到回复',
+    sendFailed: '派发失败'
+  },
+  'ja-JP': {
+    headerTitle: 'Claude Code 会話',
+    headerHint: 'Enter で参照 · Tab で送信 · Esc で閉じる',
+    emptyText: '一致する Claude Code 会話が見つかりません',
+    loadingText: 'Claude Code セッションを読み込み中...',
+    currentWorkspaceBadge: '現在のワークスペース',
+    turnsLabel: (c) => `${c} ターン`,
+    insertAction: '参照',
+    sendAction: '直接送信',
+    sendPlaceholder: (title) => `「${title}」に送信...`,
+    sendSubmit: '送信',
+    sendBack: '一覧に戻る',
+    sendingText: 'Claude Code に送信中...',
+    sentOk: '返信を受信しました',
+    sendFailed: '送信に失敗しました'
+  },
+  'ko-KR': {
+    headerTitle: 'Claude Code 대화',
+    headerHint: 'Enter 참조 · Tab 전송 · Esc 닫기',
+    emptyText: '일치하는 Claude Code 대화가 없습니다',
+    loadingText: 'Claude Code 세션 불러오는 중...',
+    currentWorkspaceBadge: '현재 워크스페이스',
+    turnsLabel: (c) => `${c}턴`,
+    insertAction: '참조',
+    sendAction: '직접 전송',
+    sendPlaceholder: (title) => `'${title}'에 메시지 보내기...`,
+    sendSubmit: '전송',
+    sendBack: '목록으로',
+    sendingText: 'Claude Code로 전송 중...',
+    sentOk: '응답 수신됨',
+    sendFailed: '전송 실패'
+  }
+};
 
 export interface BridgeMentionItem {
   sessionId: string;
@@ -519,7 +587,6 @@ function stampDecoratedMentionPills(): void {
         nodeEl.setAttribute(PILL_HOST_ATTR, '1');
         nodeEl.setAttribute(PILL_LABEL_ATTR, parsed.label);
         nodeEl.setAttribute(PILL_ID_ATTR, parsed.shortId);
-        nodeEl.setAttribute('data-ag-no-i18n', 'true');
         nodeEl.setAttribute('title', `Claude Code · ${parsed.shortId}`);
       }
     });
@@ -766,13 +833,10 @@ function findConversationBrowseRow(host: NativeMentionHost): HTMLElement | null 
     if (host.footerEl && host.footerEl.contains(row)) continue;
     const text = (row.textContent || '').trim();
     if (text.length > 90) continue;
-    const origNodes = Array.from(row.querySelectorAll<HTMLElement>('[data-ag-orig-text]')).map(
-      (n) => n.getAttribute('data-ag-orig-text') || ''
-    );
     const labelText = row.querySelector('[data-testid="menu-option-label"]')?.textContent?.trim() || '';
     const descText =
       row.querySelector('[data-testid="menu-option-description"]')?.textContent?.trim() || '';
-    const combined = `${labelText} ${descText} ${text} ${origNodes.join(' ')}`;
+    const combined = `${labelText} ${descText} ${text}`;
     if (
       (/Conversation/i.test(labelText) ||
         /(?:^|\b)Conversation/i.test(combined) ||
@@ -808,9 +872,8 @@ export function initSessionMention(
     return () => {};
   }
 
-  const localePkg = getLocalePackage(language);
   const msgs: SessionMentionMessages =
-    localePkg?.messages?.sessionMention ?? DEFAULT_SESSION_MENTION_MESSAGES;
+    SESSION_MENTION_I18N[resolveWidgetLocale(language)] ?? DEFAULT_SESSION_MENTION_MESSAGES;
 
   let isOpen = false;
   let isLoading = false;
@@ -854,7 +917,6 @@ export function initSessionMention(
       el.id = POPOVER_ID;
       el.className = 'ag-cc-popover';
       el.setAttribute('popover', 'manual');
-      el.setAttribute('data-ag-no-i18n', 'true');
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-label', msgs.headerTitle);
       document.body.appendChild(el);
@@ -999,7 +1061,6 @@ export function initSessionMention(
     }
 
     clone.setAttribute(BROWSE_ITEM_ATTR, '1');
-    clone.setAttribute('data-ag-no-i18n', 'true');
     const rowSurface =
       (clone.matches('[data-testid="menu-category-row"]')
         ? clone
@@ -1375,7 +1436,6 @@ export function initSessionMention(
       if (!panel) {
         panel = document.createElement('div');
         panel.className = EMBEDDED_CLASS;
-        panel.setAttribute('data-ag-no-i18n', 'true');
         if (host.footerEl && host.footerEl.parentElement === host.scrollHost) {
           host.scrollHost.insertBefore(panel, host.footerEl);
         } else {
@@ -1398,7 +1458,6 @@ export function initSessionMention(
           const hintSpan = document.createElement('span');
           hintSpan.className = 'ag-cc-footer-inline-hint';
           hintSpan.setAttribute(FOOTER_HINT_ATTR, '1');
-          hintSpan.setAttribute('data-ag-no-i18n', 'true');
           hintSpan.innerHTML = `<kbd class="ag-cc-kbd">↵</kbd> ${escapeHtml(msgs.insertAction)} <kbd class="ag-cc-kbd">tab</kbd> ${escapeHtml(msgs.sendAction)}`;
           host.footerEl.appendChild(hintSpan);
         }
@@ -1406,7 +1465,6 @@ export function initSessionMention(
         const footerDiv = document.createElement('div');
         footerDiv.className = 'ag-cc-footer ag-cc-host-footer';
         footerDiv.setAttribute(FOOTER_HINT_ATTR, '1');
-        footerDiv.setAttribute('data-ag-no-i18n', 'true');
         footerDiv.innerHTML = `<span class="ag-cc-footer-group"><kbd class="ag-cc-kbd">esc</kbd><span>to exit</span></span><span class="ag-cc-footer-group"><kbd class="ag-cc-kbd">↵</kbd><span>${escapeHtml(msgs.insertAction)}</span><kbd class="ag-cc-kbd">tab</kbd><span>${escapeHtml(msgs.sendAction)}</span></span>`;
         host.popupRoot.appendChild(footerDiv);
       }
@@ -1729,7 +1787,6 @@ export function initSessionMention(
     bdi.className = 'context-scope-mention';
     bdi.setAttribute(MSG_PILL_ATTR, '1');
     bdi.setAttribute('data-ag-cc-raw', raw);
-    bdi.setAttribute('data-ag-no-i18n', 'true');
 
     const pill = document.createElement('span');
     pill.className =

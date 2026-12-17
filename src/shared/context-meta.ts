@@ -1,4 +1,5 @@
-import type { AuraConfig, ContextBreakdownData, ContextCategoryKey } from '../types';
+import { resolveWidgetLocale } from '../shared/config-schema';
+import type { AuraConfig, ContextBreakdownData, ContextCategoryKey, WidgetLocale } from '../types';
 
 export const CONTEXT_CATEGORY_COLORS: Record<ContextCategoryKey, string> = {
   mcp_tools: '#3B82F6',
@@ -24,7 +25,7 @@ export const CONTEXT_CATEGORY_ORDER: ContextCategoryKey[] = [
   'other'
 ];
 
-const CONTEXT_CATEGORY_LABELS: Record<AuraConfig['language'], Record<ContextCategoryKey, string>> = {
+const CONTEXT_CATEGORY_LABELS: Record<WidgetLocale, Record<ContextCategoryKey, string>> = {
   default: {
     mcp_tools: 'MCP tools',
     system_tools: 'System tools',
@@ -72,12 +73,9 @@ const CONTEXT_CATEGORY_LABELS: Record<AuraConfig['language'], Record<ContextCate
 };
 
 export function getContextCategoryLabels(
-  language: AuraConfig['language']
+  language: AuraConfig['language'] | WidgetLocale
 ): Record<ContextCategoryKey, string> {
-  if (language === 'zh-CN' || language === 'ja-JP' || language === 'ko-KR') {
-    return CONTEXT_CATEGORY_LABELS[language];
-  }
-  return CONTEXT_CATEGORY_LABELS.default;
+  return CONTEXT_CATEGORY_LABELS[resolveWidgetLocale(language)];
 }
 
 /** 将本地估算明细的占用与余量对齐到 API 实测总上下文（`ctxTok`） */

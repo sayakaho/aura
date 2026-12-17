@@ -1,9 +1,10 @@
 import { DEFAULT_EXPERIMENTAL_FLAGS } from '../shared/config-schema';
-import type { AdvancedConfig } from '../types';
+import type { AdvancedConfig, AuraConfig } from '../types';
 import type { AuraGlobals } from './types';
 
 const FLAG_OVERRIDES_KEY = 'jetski.developer.customFlagOverrides';
 const BLOCKED_EXPERIMENTAL_FLAGS = ['labs-concierge-agent', 'context-window-selector'] as const;
+const APP_CONFIG_HOOK_TOKEN = {};
 
 function parsePlainObject(raw: string | null): Record<string, unknown> {
   if (!raw) return {};
@@ -315,6 +316,9 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
   if (typeof winGlobals.__ag_is_byoa === 'boolean') {
     target.isByoa = winGlobals.__ag_is_byoa;
   }
+  if (winGlobals.__ag_app_locale) {
+    target.locale = winGlobals.__ag_app_locale;
+  }
 
   return new Proxy(target, {
     get(obj, prop, receiver) {
@@ -327,6 +331,9 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
       }
       if (prop === 'isByoa' && typeof winGlobals.__ag_is_byoa === 'boolean') {
         return winGlobals.__ag_is_byoa;
+      }
+      if (prop === 'locale' && winGlobals.__ag_app_locale) {
+        return winGlobals.__ag_app_locale;
       }
       return Reflect.get(obj, prop, receiver);
     },
@@ -343,11 +350,22 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
         obj.isByoa = winGlobals.__ag_is_byoa;
         return true;
       }
+      if (prop === 'locale' && winGlobals.__ag_app_locale) {
+        obj.locale = winGlobals.__ag_app_locale;
+        return true;
+      }
       obj[prop as string] = val;
       return true;
     },
     has(obj, prop) {
-      if (prop === 'devMode' || prop === 'releaseChannel' || prop === 'isByoa') return true;
+      if (
+        prop === 'devMode' ||
+        prop === 'releaseChannel' ||
+        prop === 'isByoa' ||
+        (prop === 'locale' && Boolean(winGlobals.__ag_app_locale))
+      ) {
+        return true;
+      }
       return Reflect.has(obj, prop);
     },
     ownKeys(obj) {
@@ -355,11 +373,19 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
       keys.add('devMode');
       keys.add('releaseChannel');
       keys.add('isByoa');
+      if (winGlobals.__ag_app_locale) {
+        keys.add('locale');
+      }
       return Array.from(keys);
     },
     getOwnPropertyDescriptor(obj, prop) {
       const desc = Reflect.getOwnPropertyDescriptor(obj, prop);
-      if (prop === 'devMode' || prop === 'releaseChannel' || prop === 'isByoa') {
+      if (
+        prop === 'devMode' ||
+        prop === 'releaseChannel' ||
+        prop === 'isByoa' ||
+        (prop === 'locale' && Boolean(winGlobals.__ag_app_locale))
+      ) {
         return {
           configurable: true,
           enumerable: true,
@@ -368,8 +394,10 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
             prop === 'devMode'
               ? winGlobals.__ag_labs_dev_mode === true
               : prop === 'releaseChannel'
-              ? winGlobals.__ag_release_channel
-              : winGlobals.__ag_is_byoa
+                ? winGlobals.__ag_release_channel
+                : prop === 'isByoa'
+                  ? winGlobals.__ag_is_byoa
+                  : winGlobals.__ag_app_locale
         };
       }
       return desc;
@@ -377,20 +405,26 @@ function wrapConfigProxy(target: Record<string, unknown>, winGlobals: AuraGlobal
   });
 }
 
-export function patchAppConfig(advanced: Partial<AdvancedConfig>): void {
+export function patchAppConfig(
+  advanced: Partial<AdvancedConfig>,
+  language?: AuraConfig['language']
+): void {
   if (typeof window === 'undefined') return;
   try {
     const winGlobals = window as unknown as AuraGlobals;
+    const nextLocale = language && language !== 'default' ? language : undefined;
     winGlobals.__ag_labs_dev_mode = advanced.labsDeveloperMode !== false;
     winGlobals.__ag_release_channel = advanced.releaseChannel;
     winGlobals.__ag_is_byoa = advanced.isByoa;
+    winGlobals.__ag_app_locale = nextLocale;
 
     let rawConfig = (window as unknown as { __APP_CONFIG__?: Record<string, unknown> }).__APP_CONFIG__;
     if (!rawConfig || typeof rawConfig !== 'object') {
       rawConfig = {
         devMode: advanced.labsDeveloperMode !== false,
         releaseChannel: advanced.releaseChannel || 'stable',
-        isByoa: advanced.isByoa ?? true
+        isByoa: advanced.isByoa ?? true,
+        ...(nextLocale ? { locale: nextLocale } : {})
       };
     } else {
       rawConfig.devMode = advanced.labsDeveloperMode !== false;
@@ -400,11 +434,17 @@ export function patchAppConfig(advanced: Partial<AdvancedConfig>): void {
       if (typeof advanced.isByoa === 'boolean') {
         rawConfig.isByoa = advanced.isByoa;
       }
+      if (nextLocale) {
+        rawConfig.locale = nextLocale;
+      } else {
+        delete rawConfig.locale;
+      }
     }
     let currentConfig: Record<string, unknown> | undefined = wrapConfigProxy(rawConfig, winGlobals);
 
-    if (!winGlobals.__ag_app_config_hooked) {
+    if (!winGlobals.__ag_app_config_hooked || winGlobals.__ag_app_config_hook_token !== APP_CONFIG_HOOK_TOKEN) {
       winGlobals.__ag_app_config_hooked = true;
+      winGlobals.__ag_app_config_hook_token = APP_CONFIG_HOOK_TOKEN;
       Object.defineProperty(window, '__APP_CONFIG__', {
         configurable: true,
         enumerable: true,
@@ -420,6 +460,9 @@ export function patchAppConfig(advanced: Partial<AdvancedConfig>): void {
             }
             if (typeof winGlobals.__ag_is_byoa === 'boolean') {
               cfg.isByoa = winGlobals.__ag_is_byoa;
+            }
+            if (winGlobals.__ag_app_locale) {
+              cfg.locale = winGlobals.__ag_app_locale;
             }
             currentConfig = wrapConfigProxy(cfg, winGlobals);
           } else {
@@ -492,13 +535,16 @@ export function patchUrlArchitectureParams(advanced: Partial<AdvancedConfig>): v
   }
 }
 
-export function syncDeveloperSettings(advanced: Partial<AdvancedConfig>): void {
+export function syncDeveloperSettings(
+  advanced: Partial<AdvancedConfig>,
+  language?: AuraConfig['language']
+): void {
   try {
     const winGlobals = (typeof window !== 'undefined' ? window : globalThis) as unknown as AuraGlobals;
     recordBootTiming(advanced, winGlobals);
 
     const labsEnabled = advanced.labsDeveloperMode !== false;
-    patchAppConfig(advanced);
+    patchAppConfig(advanced, language);
     patchUrlArchitectureParams(advanced);
 
     if (typeof window === 'undefined' || !window.localStorage) return;
@@ -507,6 +553,7 @@ export function syncDeveloperSettings(advanced: Partial<AdvancedConfig>): void {
     const flags = parsePlainObject(prevFlagsStr);
     const configuredFlags = advanced.experimentalFlags || DEFAULT_EXPERIMENTAL_FLAGS;
     const blockedFlags = new Set<string>(BLOCKED_EXPERIMENTAL_FLAGS);
+    const nativeI18nRequested = Boolean(language && language !== 'default');
     if (labsEnabled) {
       for (const [k, v] of Object.entries(configuredFlags)) {
         if (blockedFlags.has(k)) continue;
@@ -514,6 +561,11 @@ export function syncDeveloperSettings(advanced: Partial<AdvancedConfig>): void {
         else delete flags[k];
       }
       flags['enable-developer-mode'] = true;
+      if (nativeI18nRequested && configuredFlags['enable-i18n'] !== false) {
+        flags['enable-i18n'] = true;
+      } else if (!Object.prototype.hasOwnProperty.call(configuredFlags, 'enable-i18n')) {
+        delete flags['enable-i18n'];
+      }
     } else {
       for (const k of Object.keys(DEFAULT_EXPERIMENTAL_FLAGS)) {
         delete flags[k];
@@ -521,6 +573,7 @@ export function syncDeveloperSettings(advanced: Partial<AdvancedConfig>): void {
       for (const k of Object.keys(configuredFlags)) {
         delete flags[k];
       }
+      delete flags['enable-i18n'];
     }
 
     // 该 Flag 在非内部网络下会导致宿主崩溃；context-window-selector 依赖服务端下发实验配置，不伪造本地覆写
@@ -544,6 +597,9 @@ export function syncDeveloperSettings(advanced: Partial<AdvancedConfig>): void {
   }
 }
 
-export function setupExperiments(advanced: Partial<AdvancedConfig>): void {
-  syncDeveloperSettings(advanced);
+export function setupExperiments(
+  advanced: Partial<AdvancedConfig>,
+  language?: AuraConfig['language']
+): void {
+  syncDeveloperSettings(advanced, language);
 }

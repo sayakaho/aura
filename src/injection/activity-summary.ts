@@ -1,3 +1,5 @@
+import { resolveWidgetLocale } from '../shared/config-schema';
+import type { AuraConfig, WidgetLocale } from '../types';
 import {
   createRafScheduler,
   registerCleanup,
@@ -6,8 +8,59 @@ import {
   type RafScheduler
 } from './dom-hub';
 import { findReactFiber } from './host-bridge';
-import { getLocalePackage, type LocalePackage } from './locales';
 import { agGlobal } from './types';
+
+interface ActivitySummaryMessages {
+  commands: (count: number) => string;
+  searches: (count: number) => string;
+  pages: (count: number) => string;
+  filesRead: (count: number) => string;
+  filesEdited: (count: number) => string;
+  subagents: (count: number) => string;
+  otherTools: (count: number) => string;
+  failed: (count: number) => string;
+  separator: string;
+}
+
+const ACTIVITY_SUMMARY_I18N: Partial<Record<WidgetLocale, ActivitySummaryMessages>> = {
+  'zh-CN': {
+    commands: (n) => `${n} 个命令`,
+    searches: (n) => `${n} 次搜索`,
+    pages: (n) => `${n} 个网页`,
+    filesRead: (n) => `读 ${n} 个文件`,
+    filesEdited: (n) => `改 ${n} 个文件`,
+    subagents: (n) => `${n} 个 Subagents`,
+    otherTools: (n) => `${n} 个操作`,
+    failed: (n) => `${n} 次失败`,
+    separator: '，'
+  },
+  'ja-JP': {
+    commands: (c) => `${c} 件のコマンド`,
+    searches: (c) => `${c} 回の検索`,
+    pages: (c) => `${c} ページ閲覧`,
+    filesRead: (c) => `${c} 件のファイルを閲覧`,
+    filesEdited: (c) => `${c} 件のファイルを編集`,
+    subagents: (c) => `${c} 件の Subagent`,
+    otherTools: (c) => `${c} 個のツール`,
+    failed: (c) => `${c} 件失敗`,
+    separator: ' · '
+  },
+  'ko-KR': {
+    commands: (c) => `${c}개 명령`,
+    searches: (c) => `${c}회 검색`,
+    pages: (c) => `${c}개 페이지`,
+    filesRead: (c) => `${c}개 파일 읽음`,
+    filesEdited: (c) => `${c}개 파일 수정`,
+    subagents: (c) => `${c}개 Subagent`,
+    otherTools: (c) => `${c}개 도구`,
+    failed: (c) => `${c}개 실패`,
+    separator: ' · '
+  }
+};
+
+function resolveActivityLanguage(language?: AuraConfig['language'] | string | null): WidgetLocale {
+  return resolveWidgetLocale(language);
+}
 
 export interface ActivityCounts {
   commands: number;
@@ -20,9 +73,9 @@ export interface ActivityCounts {
   failed: number;
 }
 
-export function formatActivitySummary(counts: ActivityCounts, localeOrPkg?: LocalePackage | string | null): string {
-  const pkg = typeof localeOrPkg === 'string' ? getLocalePackage(localeOrPkg) : (localeOrPkg ?? null);
-  const msg = pkg?.messages?.activitySummary;
+export function formatActivitySummary(counts: ActivityCounts, language?: AuraConfig['language'] | string | null): string {
+  const lang = resolveActivityLanguage(language);
+  const msg = ACTIVITY_SUMMARY_I18N[lang];
   const parts: string[] = [];
 
   if (counts.commands > 0) {
@@ -124,19 +177,18 @@ export function findSegmentFromButton(btn: HTMLElement): unknown | null {
   return null;
 }
 
-export function updateButtonSummary(btn: HTMLElement, localeOrPkg?: LocalePackage | string | null): void {
+export function updateButtonSummary(btn: HTMLElement, language?: AuraConfig['language'] | string | null): void {
   const segment = findSegmentFromButton(btn);
   if (!segment) return;
 
-  const pkg = typeof localeOrPkg === 'string' ? getLocalePackage(localeOrPkg) : (localeOrPkg ?? null);
+  const langKey = resolveActivityLanguage(language);
   const counts = extractActivityCountsFromSegment(segment);
-  const text = formatActivitySummary(counts, pkg);
+  const text = formatActivitySummary(counts, langKey);
   if (!text) {
     btn.querySelector('.ag-activity-summary-badge')?.remove();
     return;
   }
 
-  const langKey = pkg?.code ?? 'default';
   const sig = `${counts.commands}-${counts.searches}-${counts.pages}-${counts.filesRead}-${counts.filesEdited}-${counts.subagents}-${counts.failed}-${langKey}`;
   let badge = btn.querySelector('.ag-activity-summary-badge') as HTMLElement | null;
 
@@ -169,14 +221,14 @@ function cancelScheduledUpdate(): void {
   summaryScheduler = null;
 }
 
-export function initActivitySummary(enabled: boolean, localeOrPkg?: LocalePackage | string | null): void {
+export function initActivitySummary(enabled: boolean, language?: AuraConfig['language'] | string | null): void {
   uninstallActivitySummary();
   if (!enabled || typeof document === 'undefined') return;
 
-  const pkg = typeof localeOrPkg === 'string' ? getLocalePackage(localeOrPkg) : (localeOrPkg ?? null);
+  const lang = resolveActivityLanguage(language);
   const updateAll = () => {
     const btns = document.querySelectorAll('[data-testid="worked-for-collapsible"]');
-    btns.forEach((b) => updateButtonSummary(b as HTMLElement, pkg));
+    btns.forEach((b) => updateButtonSummary(b as HTMLElement, lang));
   };
 
   summaryScheduler = createRafScheduler(updateAll);

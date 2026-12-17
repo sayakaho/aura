@@ -446,8 +446,7 @@ async function buildAntigravitySidecarRuntime(
     panelCss: await panelCssRes.outputs[0].text(),
     panelJs: await clientRes.outputs[0].text(),
     coreThemeCss: await themeCssRes.outputs[0].text(),
-    coreRuntimeJs: await runtimeRes.outputs[0].text(),
-    coreI18n: {}
+    coreRuntimeJs: await runtimeRes.outputs[0].text()
   };
 
   const coreDir = path.join(sidecarDir, 'core');

@@ -71,6 +71,7 @@ interface AttachedTargetEntry {
   lastInjectCheckMs: number;
   getActiveCascadeId: () => string;
   send: (method: string, params?: Record<string, unknown>) => Promise<any>;
+  registerNewDocScript: (source: string) => Promise<void>;
   inject: () => Promise<boolean>;
   checkAndInject: () => Promise<void>;
   syncMetricsForSession: (force?: boolean) => Promise<void>;
@@ -312,7 +313,7 @@ export class CdpManager {
       try {
         await entry.send('Runtime.evaluate', { expression: hotCode, returnByValue: true });
         if (bundleChanged) {
-          await entry.send('Page.addScriptToEvaluateOnNewDocument', { source: snap.injectScript });
+          await entry.registerNewDocScript(snap.injectScript);
           await entry.inject();
         }
         if (telemetryEnabled) {
@@ -358,9 +359,7 @@ export class CdpManager {
           syncTasks.push(
             (async () => {
               if (bundleChanged) {
-                await existing.send('Page.addScriptToEvaluateOnNewDocument', {
-                  source: snap.injectScript
-                });
+                await existing.registerNewDocScript(snap.injectScript);
                 await existing.inject();
                 existing.lastInjectCheckMs = Date.now();
                 await existing.syncMetricsForSession(true);
@@ -432,9 +431,7 @@ export class CdpManager {
     let reloadedAny = false;
     await this.broadcastTargets(async (entry, id) => {
       try {
-        await entry.send('Page.addScriptToEvaluateOnNewDocument', {
-          source: snap.injectScript
-        });
+        await entry.registerNewDocScript(snap.injectScript);
         await entry.send('Page.reload', { ignoreCache: false });
         reloadedAny = true;
       } catch (err) {
@@ -453,7 +450,7 @@ export class CdpManager {
     })()`;
     await this.broadcastTargets(async (entry) => {
       try {
-        await entry.send('Page.addScriptToEvaluateOnNewDocument', { source: snap.injectScript });
+        await entry.registerNewDocScript(snap.injectScript);
         await entry.send('Runtime.evaluate', { expression: code, returnByValue: true });
       } catch {}
     });
@@ -719,6 +716,22 @@ export class CdpManager {
           } catch {}
         };
 
+        let newDocScriptId: string | null = null;
+        const registerNewDocScript = async (source: string): Promise<void> => {
+          if (newDocScriptId) {
+            const prevId = newDocScriptId;
+            newDocScriptId = null;
+            try {
+              await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: prevId });
+            } catch {}
+          }
+          const res = await send('Page.addScriptToEvaluateOnNewDocument', { source });
+          const nextId = res?.result?.identifier ?? res?.identifier;
+          if (typeof nextId === 'string' && nextId) {
+            newDocScriptId = nextId;
+          }
+        };
+
         ws.addEventListener('open', async () => {
           console.log(`[Sidecar Engine] Attached target: ${target.id} (${target.title || 'Untitled'})`);
           const snap = getBundleSnapshot();
@@ -729,7 +742,7 @@ export class CdpManager {
           await send('Runtime.addBinding', { name: '__ag_account_action' });
           await send('Runtime.addBinding', { name: '__agOpenWebConsole' });
           await send('Runtime.addBinding', { name: '__ag_bridge_action' });
-          await send('Page.addScriptToEvaluateOnNewDocument', { source: snap.injectScript });
+          await registerNewDocScript(snap.injectScript);
           const ok = await inject();
           const didAutoReload = ok
             ? await checkAndTriggerEarlyBootReload(
@@ -752,6 +765,7 @@ export class CdpManager {
             lastInjectCheckMs: Date.now(),
             getActiveCascadeId: () => activeCascadeId,
             send,
+            registerNewDocScript,
             inject,
             checkAndInject,
             syncMetricsForSession

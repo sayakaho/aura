@@ -4,8 +4,6 @@ import { runAllCleanups } from './dom-hub';
 import { setupExperiments } from './experiments';
 import { installHealers } from './healer';
 import { invalidateHostRuntimeCache } from './host-bridge';
-import { initI18n, restoreAllTranslations } from './i18n';
-import { getLocalePackage } from './locales';
 import { initMetricsCapsule } from './metrics-pill';
 import { initOverviewContext } from './overview-context';
 import { initOverviewWorkspace } from './overview-workspace';
@@ -99,7 +97,6 @@ function uninstallRuntime(patchVersion: string): void {
     root.removeAttribute(attr);
   }
 
-  restoreAllTranslations(document.body);
   agGlobal.__ag_patch_version = `${patchVersion}-disabled`;
 }
 
@@ -158,7 +155,7 @@ function bootstrap(): void {
   const patchVersion = boot.version || '0.1.0';
   if (boot.enabled !== false) {
     // 1. 原生实验特性与开发者模式前置同步（确保先于宿主内联脚本与 React 树挂载拦截 __APP_CONFIG__）
-    setupExperiments(boot.advanced);
+    setupExperiments(boot.advanced, boot.language);
   }
 
   const mountDomPhase = () => {
@@ -193,37 +190,33 @@ function bootstrap(): void {
     installHealers(modules.deadlockHealer !== false, detectedOs);
     agGlobal.__ag_patch_version = patchVersion;
 
-    // 5. 解析当前语言包
-    const currentLocale = getLocalePackage(boot.language);
+    const activeLanguage = boot.language || 'default';
 
-    // 6. 输入栏性能指标胶囊
-    const ensureMetricsPill = initMetricsCapsule(modules.metrics !== false, selectors, boot.language || 'default');
+    // 5. 输入栏性能指标胶囊
+    const ensureMetricsPill = initMetricsCapsule(modules.metrics !== false, selectors, activeLanguage);
 
-    // 6b. Overview 面板顶部工作区目录/分支区块与上下文构成明细卡片
+    // 5b. Overview 面板顶部工作区目录/分支区块与上下文构成明细卡片
     initOverviewWorkspace(
       true,
-      boot.language || 'default',
+      activeLanguage,
       boot.homeDir || '',
       modules.autoOpenOverview !== false
     );
-    initOverviewContext(modules.metrics !== false, boot.language || 'default');
+    initOverviewContext(modules.metrics !== false, activeLanguage);
 
-    // 6c. 标题栏右上角侧边栏快捷启动图标、更多菜单开关与拖拽排序
-    initTitlebarQuickActions(true, boot.config?.titlebar, boot.language || 'default', boot.pluginLogos);
+    // 5c. 标题栏右上角侧边栏快捷启动图标、更多菜单开关与拖拽排序
+    initTitlebarQuickActions(true, boot.config?.titlebar, activeLanguage, boot.pluginLogos);
 
-    // 7. 折叠操作卡片行为摘要
-    initActivitySummary(modules.activitySummary !== false, currentLocale);
+    // 6. 折叠操作卡片行为摘要
+    initActivitySummary(modules.activitySummary !== false, activeLanguage);
 
-    // 7b. 输入框 `@cc` 原生 Claude Code 会话选择器浮窗
-    initSessionMention((modules as unknown as { sessionMention?: boolean }).sessionMention !== false, boot.language || 'default');
+    // 6b. 输入框 `@cc` 原生 Claude Code 会话选择器浮窗
+    initSessionMention((modules as unknown as { sessionMention?: boolean }).sessionMention !== false, activeLanguage);
 
-    // 8. 界面汉化与本地化引擎
-    const dict = initI18n(modules.i18n === true, currentLocale, boot.i18nDict || {}, selectors.excludeI18n, patchVersion);
-
-    // 9. 侧边栏 Google 账号展示与管理（非 macOS 自动降级为只读展示）
+    // 7. 侧边栏 Google 账号展示与管理（非 macOS 自动降级为只读展示）
     initHostAccountBridge(detectedOs);
 
-    // 10. 开放用户自定义前端脚本钩子 (user/custom.js)
+    // 8. 开放用户自定义前端脚本钩子 (user/custom.js)
     agGlobal.__AG_PATCH_CTX__ = {
       version: patchVersion,
       preset: presetsCfg.light,
@@ -231,7 +224,6 @@ function bootstrap(): void {
       modules,
       features: modules,
       themeVars,
-      dict,
       get metrics() {
         return agGlobal.__ag_last_metrics || null;
       },

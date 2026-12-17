@@ -61,19 +61,18 @@ On first startup, the Sidecar seeds template files from `<plugin_root>/sidecars/
 | `quota_baselines.json` | Per-account window baselines (5h / weekly) used to diff live usage and detect external drains. |
 | `bin/cli-statusline-bridge.mjs` | Generated statusLine wrapper that forwards `antigravity` CLI quota to `/api/quota/ingest` while transparently chaining any user-defined upstream command. |
 | `custom.css` | User stylesheet appended after built-in styles when `modules.customCss` is `true`. |
-| `i18n.override.json` | Custom JSON dictionary merged on top of active translation dictionaries. |
 | `custom.js` | Top-level window hook evaluated with `(ctx, boot)` when `modules.customJs` is `true`. |
 
 ### Validated `AuraConfig` Fields
-- `enabled` (`boolean`): Master toggle; `false` cleanly uninstalls runtime DOM attributes/nodes and restores original i18n text.
+- `enabled` (`boolean`): Master toggle; `false` cleanly uninstalls runtime DOM attributes/nodes.
 - `channel`: `'auto' | 'light' | 'dark'` (default `'auto'`).
-- `language`: `'default' | 'zh-CN' | 'ja-JP' | 'ko-KR'` (default `'default'`).
+- `language`: `'default' | 'en' | 'zh-CN' | 'zh-TW' | 'ja' | 'ko' | 'fr' | 'de' | 'it' | 'es' | 'pt-BR' | 'ru' | 'vi' | 'id' | 'th' | 'tr' | 'en-XA'` (default `'default'`; legacy `'ja-JP'`/`'ko-KR'` normalize to `'ja'`/`'ko'`; controls Antigravity native `enable-i18n` + `__APP_CONFIG__.locale` as well as Sidecar panel / Aura widgets).
 - `composer`: `{ collinear: boolean, waxSeal: boolean, hideArrows: boolean }`.
 - `telemetry`: `{ enabled: boolean, interval: number }` (`interval` clamped to `500–30000` ms, default `2000`).
 - `modules`: `{ deadlockHealer: boolean, customCss: boolean, customJs: boolean }`.
 - `advanced`: `{ labsDeveloperMode: boolean, experimentalFlags: Record<string, boolean> }` — crash-prone flags `labs-concierge-agent` and `context-window-selector` are stripped at both schema validation and browser storage sync layers.
 - `themeVars`: `Record<string, string>` CSS variable overrides (send `""` or `null` in a config patch to delete a key).
-- `selectors`: `{ inputBoxId, branchPillInBox, homeGreeting, excludeI18n }`.
+- `selectors`: `{ inputBoxId, branchPillInBox, homeGreeting }`.
 
 ### Host Resilience & Auto-Healer
 `src/server/host-healer.ts` automatically inspects the Antigravity host `app.asar` on Sidecar boot. If `--remote-debugging-port=0` is missing from `dist/main.js`, it patches the asar in-place in memory, establishing CDP connectivity without requiring terminal command lines or manual tooling.
@@ -168,7 +167,7 @@ curl -s -X POST http://127.0.0.1:${ANTIGRAVITY_SIDECAR_WEB_PORT:-51980}/api/quot
 
 When modifying plugin source code inside the repository rather than editing runtime files in `AURA_CONFIG_DIR`:
 
-- **Single-Bundle Inlining**: `scripts/build.ts` compiles `src/panel/index.ts` and `src/injection/index.ts` in-memory, embeds read-only panel/injection HTML, CSS, JS, and `i18n.json` via `define.__AURA_EMBEDDED_ASSETS__` into `dist/plugins/antigravity/sidecars/dashboard/main.mjs` (`EMBEDDED_ASSETS` returns `null` in unit tests so disk fallback remains active), and copies `src/presets/*` into `dist/plugins/antigravity/sidecars/dashboard/user/`.
+- **Single-Bundle Inlining**: `scripts/build.ts` compiles `src/panel/index.ts` and `src/injection/index.ts` in-memory, embeds read-only panel/injection HTML, CSS, and JS via `define.__AURA_EMBEDDED_ASSETS__` into `dist/plugins/antigravity/sidecars/dashboard/main.mjs` (`EMBEDDED_ASSETS` returns `null` in unit tests so disk fallback remains active), and copies `src/presets/*` into `dist/plugins/antigravity/sidecars/dashboard/user/`.
 - **Release Versioning**: `package.json` is the sole version source (`scripts/build.ts` reads it into `define.__AURA_VERSION__`, CI-generated manifests, and the panel cache-bust token). Run `bun run bump <x.y.z|patch|minor|major>` to update `package.json`, `plugin.json`, and prepend a dated `CHANGELOG.md` section; CI rejects any tag whose version disagrees with the manifests. README version badges resolve from the latest GitHub Release, so they need no manual edit.
 - **Unified TPS Contract**: Live telemetry capsule and all Analytics views share the exact same throughput rules in `src/shared/tps.ts` (`stream >= 0.25s` and `rate ∈ (0, 600] tok/s`, otherwise E2E latency; token-weighted aggregations).
 - **Build & Validate Commands**:

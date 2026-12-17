@@ -79,21 +79,6 @@ export function getBundleSnapshot(): BundleStateSnapshot {
   };
 }
 
-function normalizeOverrideDict(rawObj: unknown): Record<string, string> {
-  if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return {};
-  const obj = rawObj as Record<string, unknown>;
-  const source =
-    obj.exact && typeof obj.exact === 'object' && !Array.isArray(obj.exact)
-      ? (obj.exact as Record<string, unknown>)
-      : obj;
-  const clean: Record<string, string> = {};
-  for (const [k, v] of Object.entries(source)) {
-    if (k.startsWith('_')) continue;
-    if (typeof v === 'string') clean[k] = v;
-  }
-  return clean;
-}
-
 function formatFontStackWithWeightFallback(rawName: string): string {
   const cleanKey = rawName.replace(/'/g, '');
   const baseKey = cleanKey
@@ -310,7 +295,6 @@ export function rebuildBundleIfNeeded(force = false): boolean {
   const userFiles = [
     path.join(AURA_CONFIG_DIR, 'config.json'),
     path.join(AURA_CONFIG_DIR, 'custom.css'),
-    path.join(AURA_CONFIG_DIR, 'i18n.override.json'),
     path.join(AURA_CONFIG_DIR, 'custom.js')
   ];
 
@@ -338,12 +322,6 @@ export function rebuildBundleIfNeeded(force = false): boolean {
   const customCss = modules.customCss ? readTextSafe(path.join(AURA_CONFIG_DIR, 'custom.css'), '') : '';
   currentCssBytes = Buffer.byteLength(baseCss, 'utf8') + Buffer.byteLength(customCss, 'utf8');
 
-  let mergedDict: Record<string, string> = {};
-  if (modules.i18n) {
-    const rawOverride = readJsonSafe<unknown>(path.join(AURA_CONFIG_DIR, 'i18n.override.json'), {});
-    mergedDict = normalizeOverrideDict(rawOverride);
-  }
-
   const customJs = modules.customJs ? readTextSafe(path.join(AURA_CONFIG_DIR, 'custom.js'), '') : '';
   const runtimeTemplate = hasDiskCore
     ? readTextSafe(diskRuntimePath, EMBEDDED_ASSETS?.coreRuntimeJs ?? '')
@@ -358,7 +336,6 @@ export function rebuildBundleIfNeeded(force = false): boolean {
     .update(runtimeTemplate)
     .update(baseCss)
     .update(customCss)
-    .update(JSON.stringify(mergedDict))
     .update(customJs)
     .update(
       JSON.stringify({
@@ -392,7 +369,6 @@ export function rebuildBundleIfNeeded(force = false): boolean {
     customCss,
     themeVars: mergedThemeVars,
     advanced: normalizedCfg.advanced,
-    i18nDict: mergedDict,
     modules,
     selectors: normalizedCfg.selectors,
     config: activeConfig,

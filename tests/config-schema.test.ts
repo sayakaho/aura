@@ -7,7 +7,8 @@ import {
   createDefaultConfig,
   DEFAULT_EXPERIMENTAL_FLAGS,
   normalizeAuraConfig,
-  resolveRuntimeModules
+  resolveRuntimeModules,
+  SUPPORTED_HOST_LANGUAGES
 } from '../src/shared/config-schema';
 import { resolveAuraStorageDirs } from '../src/shared/storage-paths';
 
@@ -69,7 +70,7 @@ describe('AuraConfig schema normalization & patch validation', () => {
     const raw = JSON.parse(fs.readFileSync(livePath, 'utf8'));
     const normalized = normalizeAuraConfig(raw);
     expect(['auto', 'light', 'dark']).toContain(normalized.channel);
-    expect(['default', 'zh-CN', 'ja-JP', 'ko-KR']).toContain(normalized.language);
+    expect(['default', ...SUPPORTED_HOST_LANGUAGES]).toContain(normalized.language);
     expect(normalized.typography.fontSize).toBeGreaterThanOrEqual(10);
     expect(normalized.typography.fontSize).toBeLessThanOrEqual(28);
     expect(normalized.telemetry.interval).toBeGreaterThanOrEqual(500);
@@ -91,18 +92,20 @@ describe('AuraConfig schema normalization & patch validation', () => {
     expect(updated.composer.collinear).toBe(true);
     expect(updated.typography.fontSize).toBe(17);
 
-    // 验证 ja-JP 与 ko-KR 补丁合法性
+    // 验证完整 Antigravity 内置语言及 ja-JP/ko-KR 兼容迁移
     const jaPatched = applyConfigPatch(base, { language: 'ja-JP' });
-    expect(jaPatched.language).toBe('ja-JP');
-    expect(resolveRuntimeModules(jaPatched).i18n).toBe(true);
+    expect(jaPatched.language).toBe('ja');
 
     const koPatched = applyConfigPatch(base, { language: 'ko-KR' });
-    expect(koPatched.language).toBe('ko-KR');
-    expect(resolveRuntimeModules(koPatched).i18n).toBe(true);
+    expect(koPatched.language).toBe('ko');
+
+    for (const hostLang of SUPPORTED_HOST_LANGUAGES) {
+      const patched = applyConfigPatch(base, { language: hostLang });
+      expect(patched.language).toBe(hostLang);
+    }
 
     const defPatched = applyConfigPatch(base, { language: 'default' });
     expect(defPatched.language).toBe('default');
-    expect(resolveRuntimeModules(defPatched).i18n).toBe(false);
 
     expect(base.modules.autoOpenOverview).toBe(true);
     const overviewDisabled = applyConfigPatch(base, { modules: { autoOpenOverview: false } });
@@ -111,7 +114,7 @@ describe('AuraConfig schema normalization & patch validation', () => {
 
     expect(() => applyConfigPatch(base, null)).toThrow();
     expect(() => applyConfigPatch(base, { channel: 'invalid' })).toThrow();
-    expect(() => applyConfigPatch(base, { language: 'fr' })).toThrow();
+    expect(() => applyConfigPatch(base, { language: 'xx-INVALID' })).toThrow();
     expect(() => applyConfigPatch(base, { typography: { fontSize: 99 } })).toThrow();
     expect(() => applyConfigPatch(base, { telemetry: { interval: 100 } })).toThrow();
     expect(() => applyConfigPatch(base, { composer: { waxSeal: 'yes' } })).toThrow();

@@ -1,4 +1,5 @@
-import type { AuraConfig, LiveMetricsPayload, SelectorsConfig } from '../types';
+import { resolveWidgetLocale } from '../shared/config-schema';
+import type { AuraConfig, LiveMetricsPayload, SelectorsConfig, WidgetLocale } from '../types';
 import {
   createRafScheduler,
   positionAnchoredSurface,
@@ -16,12 +17,17 @@ import {
   isInLeftSidebar,
   launchSidecarView,
   openSidePanelTab,
+  readElementText,
   resolveActivePanelScope
 } from './host-bridge';
-import { readOriginalElementText } from './i18n';
-import { getLocalePackage, type LocalePackage } from './locales';
 import { renderOverviewContextSection } from './overview-context';
 import { agGlobal } from './types';
+
+const METRICS_PILL_ARIA_LABELS: Partial<Record<WidgetLocale, string>> = {
+  'zh-CN': '左键打开实时遥测卡片，右键打开 Aura 偏好设置',
+  'ja-JP': 'クリックでテレメトリカードを開く（右クリックで環境設定）',
+  'ko-KR': '클릭하여 실시간 텔레메트리 카드 열기 (우클릭으로 환경설정)'
+};
 
 function extractCascadeId(): string {
   return extractActiveCascadeId({ fallbackWatched: false });
@@ -30,7 +36,7 @@ function extractCascadeId(): string {
 function extractActiveModelLabel(): string {
   try {
     const btn = document.querySelector('[data-testid="model-selector-trigger"]');
-    return btn ? readOriginalElementText(btn) : '';
+    return btn ? readElementText(btn) : '';
   } catch {
     return '';
   }
@@ -227,7 +233,6 @@ function ensureMetricsTooltip(): HTMLElement | null {
     tt.id = TOOLTIP_ID;
     tt.setAttribute('role', 'dialog');
     tt.setAttribute('aria-modal', 'false');
-    tt.setAttribute('data-ag-no-i18n', 'true');
     document.body.appendChild(tt);
   } else if (tt && tt.parentElement !== document.body && document.body) {
     document.body.appendChild(tt);
@@ -256,15 +261,22 @@ const AURA_TAB_ID = `sidecar__${AURA_SIDECAR_ID}__/`;
 const TOGGLE_PANEL_BUTTON_SELECTOR = [
   'button[data-testid="toggle-aux-sidebar"]',
   'button[aria-label="Toggle Side Panel"]',
-  'button[data-ag-orig-aria-label="Toggle Side Panel"]',
-  'button[aria-label="切换侧边面板"]'
+  'button[aria-label="显示/隐藏侧边栏"]',
+  'button[aria-label="切换侧边面板"]',
+  'button[aria-label="サイドパネルを切り替え"]',
+  'button[aria-label="サイド パネルの切り替え"]',
+  'button[aria-label="측면 패널 표시/숨기기"]',
+  'button[aria-label="측면 패널 전환"]'
 ].join(', ');
 
 const TOGGLE_OVERVIEW_BUTTON_SELECTOR = [
   'button[data-testid="toggle-overview-panel"]',
   'button[aria-label="Toggle Overview Panel"]',
-  'button[data-ag-orig-aria-label="Toggle Overview Panel"]',
-  'button[aria-label="切换概览面板"]'
+  'button[aria-label="显示/隐藏概览面板"]',
+  'button[aria-label="切换概览面板"]',
+  'button[aria-label="概要パネルを切り替え"]',
+  'button[aria-label="概要パネルの切り替え"]',
+  'button[aria-label="개요 패널 전환"]'
 ].join(', ');
 
 let cancelPendingSidecarActivation: (() => void) | null = null;
@@ -459,17 +471,17 @@ export function toggleOverviewPanel(): void {
   } catch {}
 }
 
-function getTriggerAriaLabel(localeOrPkg?: LocalePackage | string | null): string {
-  const pkg = typeof localeOrPkg === 'string' ? getLocalePackage(localeOrPkg) : (localeOrPkg ?? null);
+function getTriggerAriaLabel(language?: AuraConfig['language'] | null): string {
+  const widgetLang = resolveWidgetLocale(language);
   return (
-    pkg?.messages?.metricsPillAriaLabel ??
+    METRICS_PILL_ARIA_LABELS[widgetLang] ??
     'Click to inspect live telemetry card; right-click for Aura Preferences'
   );
 }
 
 function syncTriggerAccessibility(
   trigger: HTMLElement,
-  localeOrPkg?: LocalePackage | string | null
+  language?: AuraConfig['language'] | null
 ): void {
   trigger.removeAttribute('title');
   trigger.setAttribute('role', 'button');
@@ -479,7 +491,7 @@ function syncTriggerAccessibility(
   if (!trigger.hasAttribute('aria-expanded')) {
     trigger.setAttribute('aria-expanded', 'false');
   }
-  trigger.setAttribute('aria-label', getTriggerAriaLabel(localeOrPkg));
+  trigger.setAttribute('aria-label', getTriggerAriaLabel(language));
 }
 
 function bindTriggerHandlers(trigger: HTMLElement): void {
@@ -514,14 +526,13 @@ function bindTriggerHandlers(trigger: HTMLElement): void {
 function createTriggerElement(
   id: string,
   textId: string,
-  localeOrPkg?: LocalePackage | string | null
+  language?: AuraConfig['language'] | null
 ): HTMLElement {
   const el = document.createElement('div');
   el.id = id;
   el.setAttribute('data-v', '6');
   el.setAttribute('data-ag-row-mode', 'middle');
-  el.setAttribute('data-ag-no-i18n', 'true');
-  syncTriggerAccessibility(el, localeOrPkg);
+  syncTriggerAccessibility(el, language);
   el.innerHTML = `<span id="${textId}"></span>`;
   bindTriggerHandlers(el);
   return el;
@@ -555,10 +566,7 @@ function findNativeContextPanel(): HTMLElement | null {
 }
 
 function parseNativeContextPct(btn: Element): number | null {
-  const aria =
-    btn.getAttribute?.('data-ag-orig-aria-label') ||
-    btn.getAttribute?.('aria-label') ||
-    '';
+  const aria = btn.getAttribute?.('aria-label') || '';
   const m = aria.match(/(\d+(?:\.\d+)?)\s*%/);
   if (m) {
     const val = Number(m[1]);
@@ -631,7 +639,6 @@ function mountContextPendingPill(
   if (!pendingEl) {
     pendingEl = document.createElement('div');
     pendingEl.id = CONTEXT_PENDING_PILL_ID;
-    pendingEl.setAttribute('data-ag-no-i18n', 'true');
     pendingEl.setAttribute('aria-hidden', 'true');
   }
 
@@ -704,7 +711,6 @@ function syncNativeContextButton(
     pctEl = document.createElement('span');
     pctEl.id = NATIVE_CONTEXT_PCT_ID;
     pctEl.className = 'ag-native-ctx-pct ag-pill-val';
-    pctEl.setAttribute('data-ag-no-i18n', 'true');
     pctEl.setAttribute('aria-hidden', 'true');
     btn.appendChild(pctEl);
   }
@@ -751,7 +757,6 @@ function syncNativeContextPopover(
     customPanel = document.createElement('div');
     customPanel.id = NATIVE_CONTEXT_PANEL_ID;
     customPanel.className = 'ag-native-ctx-panel';
-    customPanel.setAttribute('data-ag-no-i18n', 'true');
   }
 
   bindNativeContextPanelInteractions(customPanel);
@@ -822,7 +827,6 @@ export function initMetricsCapsule(
   selectors: SelectorsConfig,
   language: AuraConfig['language'] = 'default'
 ): (forceLayout?: boolean) => HTMLElement | null {
-  const pkg = getLocalePackage(language);
   sessionMetricsCache.clear();
   agGlobal.__ag_metrics_config = { enabled, selectors, language };
   agGlobal.__ag_hide_metrics_tooltip_fn = hideMetricsTooltipNow;
@@ -837,7 +841,7 @@ export function initMetricsCapsule(
 
   const existingPill = document.getElementById(METRICS_PILL_ID);
   if (existingPill) {
-    syncTriggerAccessibility(existingPill, pkg);
+    syncTriggerAccessibility(existingPill, language);
     bindTriggerHandlers(existingPill);
   }
 

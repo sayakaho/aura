@@ -407,7 +407,7 @@ describe('toggleAuraSidecar', () => {
     expect(popStateEvents).toBe(1);
   });
 
-  test('finds toggle button via data-ag-orig-aria-label when i18n translated aria-label', async () => {
+  test('finds toggle button via native localized aria-label when host i18n is active', async () => {
     const { toggleAuraSidecar } = await import('../src/injection/metrics-pill');
 
     const openContainer = new MockElement({
@@ -421,8 +421,7 @@ describe('toggleAuraSidecar', () => {
     const translatedToggleBtn = new MockElement({
       tagName: 'button',
       attrs: {
-        'aria-label': '切换侧边面板',
-        'data-ag-orig-aria-label': 'Toggle Side Panel'
+        'aria-label': '显示/隐藏侧边栏'
       },
       offsetWidth: 28,
       offsetHeight: 28

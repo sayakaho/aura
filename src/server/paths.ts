@@ -218,7 +218,7 @@ export function initDataDirectory(): void {
     if (!fs.existsSync(AURA_CACHE_DIR)) {
       fs.mkdirSync(AURA_CACHE_DIR, { recursive: true });
     }
-    const seedFiles = ['config.json', 'custom.css', 'custom.js', 'i18n.override.json'];
+    const seedFiles = ['config.json', 'custom.css', 'custom.js'];
     for (const file of seedFiles) {
       const dest = path.join(AURA_CONFIG_DIR, file);
       const src = path.join(TEMPLATE_USER_DIR, file);

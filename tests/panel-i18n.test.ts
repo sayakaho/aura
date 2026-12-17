@@ -25,17 +25,21 @@ describe('Panel i18n Engine', () => {
     expect(t('Save failed')).toBe('保存配置失败');
     expect(t('Opened Web Console in browser')).toBe('已在浏览器中打开 Web 控制台');
 
-    applyPanelTranslations('ja-JP');
-    expect(getPanelLanguage()).toBe('ja-JP');
+    applyPanelTranslations('ja');
+    expect(getPanelLanguage()).toBe('ja');
     expect(t('Configuration applied in real-time')).toBe('設定がリアルタイムに適用されました');
     expect(t('Save failed')).toBe('設定の保存に失敗しました');
     expect(t('Opened Web Console in browser')).toBe('ブラウザで Web コンソールを開きました');
 
-    applyPanelTranslations('ko-KR');
-    expect(getPanelLanguage()).toBe('ko-KR');
+    applyPanelTranslations('ko');
+    expect(getPanelLanguage()).toBe('ko');
     expect(t('Configuration applied in real-time')).toBe('설정이 실시간으로 적용되었습니다');
     expect(t('Save failed')).toBe('저장 실패');
     expect(t('Opened Web Console in browser')).toBe('브라우저에서 Web 콘솔을 열었습니다');
+
+    applyPanelTranslations('fr');
+    expect(getPanelLanguage()).toBe('fr');
+    expect(t('Configuration applied in real-time')).toBe('Configuration applied in real-time');
   });
 
   test('contains essential dictionary keys for preferences and web console entry', () => {
@@ -90,20 +94,21 @@ describe('Panel i18n Engine', () => {
   });
 
   test('t() translations remain accurate and idempotent across rapid switching cycles', () => {
-    const cycles = ['zh-CN', 'ja-JP', 'ko-KR', 'default', 'ja-JP', 'zh-CN', 'default', 'ko-KR'] as const;
+    const cycles = ['zh-CN', 'ja', 'ko', 'fr', 'default', 'ja-JP', 'zh-CN', 'default', 'ko-KR'] as const;
     const testKey = 'Aura Dashboard';
     const fontKey = 'Custom Monospace Font Family';
 
     for (const lang of cycles) {
       applyPanelTranslations(lang);
-      expect(getPanelLanguage()).toBe(lang);
+      const expectedNormalized = lang === 'ja-JP' ? 'ja' : lang === 'ko-KR' ? 'ko' : lang;
+      expect(getPanelLanguage()).toBe(expectedNormalized);
       if (lang === 'zh-CN') {
         expect(t(testKey)).toBe('Aura 控制台');
         expect(t(fontKey)).toBe('自定义等宽字体');
-      } else if (lang === 'ja-JP') {
+      } else if (lang === 'ja' || lang === 'ja-JP') {
         expect(t(testKey)).toBe('Aura ダッシュボード');
         expect(t(fontKey)).toBe('カスタム等幅フォント');
-      } else if (lang === 'ko-KR') {
+      } else if (lang === 'ko' || lang === 'ko-KR') {
         expect(t(testKey)).toBe('Aura 대시보드');
         expect(t(fontKey)).toBe('사용자 지정 고정폭 글꼴');
       } else {

@@ -852,6 +852,10 @@ export function revealPathInFileManager(uri: string, localPath: string): boolean
   return false;
 }
 
+export function readElementText(el: Element): string {
+  return ((el as HTMLElement).innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 export function openFilesInSidePanel(): boolean {
   const runtime = findHostRuntime();
   const scope = resolveActivePanelScope(runtime.store);

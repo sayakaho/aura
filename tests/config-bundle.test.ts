@@ -102,22 +102,23 @@ describe('Config bundle assembly & disk fallback', () => {
     const snapZh = getBundleSnapshot();
     const verZh = snapZh.patchVersion;
 
-    saveConfigPatch({ language: 'ja-JP' });
+    saveConfigPatch({ language: 'ja' });
     const snapJa = getBundleSnapshot();
     const verJa = snapJa.patchVersion;
 
-    saveConfigPatch({ language: 'ko-KR' });
+    saveConfigPatch({ language: 'ko' });
     const snapKo = getBundleSnapshot();
     const verKo = snapKo.patchVersion;
+
+    saveConfigPatch({ language: 'fr' });
+    const snapFr = getBundleSnapshot();
+    const verFr = snapFr.patchVersion;
 
     saveConfigPatch({ language: 'default' });
     const snapEn = getBundleSnapshot();
     const verEn = snapEn.patchVersion;
 
     // 关键回归防线：不同语言的 patchVersion 必须互不相同，杜绝宿主端因相同版本号短路 return
-    expect(verZh).not.toBe(verJa);
-    expect(verJa).not.toBe(verKo);
-    expect(verKo).not.toBe(verEn);
-    expect(verZh).not.toBe(verEn);
+    expect(new Set([verZh, verJa, verKo, verFr, verEn]).size).toBe(5);
   });
 });

@@ -5,7 +5,8 @@
  * based on the single source of truth in PANEL_BASE_KEYS (i18n-base.ts).
  */
 
-import type { AuraConfig } from '../types';
+import { normalizeLanguage, resolveWidgetLocale } from '../shared/config-schema';
+import type { AuraConfig, WidgetLocale } from '../types';
 import {
   PANEL_BASE_KEYS,
   type PanelTranslationKey,
@@ -17,8 +18,8 @@ export { PANEL_BASE_KEYS, type PanelTranslationKey, type PanelTranslations };
 let currentLang: AuraConfig['language'] = 'default';
 if (typeof window !== 'undefined') {
   const cached = window.localStorage?.getItem('aura.panel.language');
-  if (cached === 'zh-CN' || cached === 'ja-JP' || cached === 'ko-KR' || cached === 'default') {
-    currentLang = cached;
+  if (cached) {
+    currentLang = normalizeLanguage(cached, 'default');
   }
 }
 
@@ -382,17 +383,18 @@ export const PANEL_TRANSLATIONS: PanelTranslations = PANEL_TRANSLATIONS_ZH;
 /**
  * 根据语言代码获取对应的 Panel 字典
  */
-export function getPanelDictionary(lang: AuraConfig['language']): PanelTranslations | null {
-  if (lang === 'zh-CN') return PANEL_TRANSLATIONS_ZH;
-  if (lang === 'ja-JP') return PANEL_TRANSLATIONS_JA;
-  if (lang === 'ko-KR') return PANEL_TRANSLATIONS_KO;
+export function getPanelDictionary(lang: AuraConfig['language'] | WidgetLocale): PanelTranslations | null {
+  const widgetLang = resolveWidgetLocale(lang);
+  if (widgetLang === 'zh-CN') return PANEL_TRANSLATIONS_ZH;
+  if (widgetLang === 'ja-JP') return PANEL_TRANSLATIONS_JA;
+  if (widgetLang === 'ko-KR') return PANEL_TRANSLATIONS_KO;
   return null;
 }
 
 /**
  * 翻译单个动态字符串
  */
-export function t(key: string, lang?: AuraConfig['language']): string {
+export function t(key: string, lang?: AuraConfig['language'] | WidgetLocale): string {
   const targetLang = lang || currentLang;
   const dict = getPanelDictionary(targetLang);
   if (!dict) return key;
@@ -431,10 +433,9 @@ function getReverseLookupMap(): Map<string, string> {
 /**
  * 对 Panel DOM 节点树执行双向可逆翻译
  */
-export function applyPanelTranslations(language?: AuraConfig['language']): void {
+export function applyPanelTranslations(language?: AuraConfig['language'] | WidgetLocale): void {
   if (language) {
-    currentLang =
-      language === 'zh-CN' || language === 'ja-JP' || language === 'ko-KR' ? language : 'default';
+    currentLang = normalizeLanguage(language, 'default');
     if (currentLang !== 'default') {
       hasAppliedNonDefaultLang = true;
     }
@@ -554,7 +555,6 @@ export function applyPanelTranslations(language?: AuraConfig['language']): void 
 
   // 标题与语言下拉框自适应
   if (document.documentElement) {
-    document.documentElement.lang =
-      currentLang === 'zh-CN' ? 'zh-CN' : currentLang === 'ja-JP' ? 'ja' : currentLang === 'ko-KR' ? 'ko' : 'en';
+    document.documentElement.lang = currentLang === 'default' ? 'en' : currentLang;
   }
 }

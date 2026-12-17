@@ -5,6 +5,7 @@ import {
   classifyCacheHealthTiers,
   type CacheHealthTier
 } from '../shared/cache-health';
+import { resolveWidgetLocale } from '../shared/config-schema';
 import {
   applyLiveContextTotals,
   CONTEXT_CATEGORY_COLORS
@@ -17,7 +18,8 @@ import type {
   CacheHealthSummary,
   ContextBreakdownData,
   ContextCategoryKey,
-  LiveMetricsPayload
+  LiveMetricsPayload,
+  WidgetLocale
 } from '../types';
 import { UUID_RE } from './paths';
 import {
@@ -40,7 +42,7 @@ type ParsedMetricRow = ReturnType<typeof extractGenMetadataStep> & { idx: number
 
 interface MetricsCacheEntry {
   sig: string;
-  language: AuraConfig['language'];
+  language: WidgetLocale;
   activeModel: string;
   modelName: string;
   modelEnum: string;
@@ -111,7 +113,7 @@ function formatUsdCompact(costUsd: number): string {
   return `$${costUsd.toFixed(2)}`;
 }
 
-const METRICS_I18N: Record<AuraConfig['language'], MetricsTooltipLocale> = {
+const METRICS_I18N: Record<WidgetLocale, MetricsTooltipLocale> = {
   default: {
     contextWindow: 'Context window',
     ttftLabel: 'TTFT',
@@ -612,7 +614,7 @@ function cacheEmptyMetricsPayload(
   dbPath: string,
   cascadeId: string,
   sig: string,
-  language: AuraConfig['language'],
+  language: WidgetLocale,
   activeModel: string,
   parsedRows: ParsedMetricRow[] = [],
   lastRowIdx = -1
@@ -647,10 +649,7 @@ export function parseConversationMetrics(
   const sig = getDbSignature(dbPath);
   if (!sig) return { cascadeId, hasData: false };
 
-  const language: AuraConfig['language'] =
-    config.language === 'zh-CN' || config.language === 'ja-JP' || config.language === 'ko-KR'
-      ? config.language
-      : 'default';
+  const language = resolveWidgetLocale(config.language);
   const activeModel = (options?.activeModel || '').trim();
   const registry = options?.registry ?? ModelPricingRegistry.getInstance();
 

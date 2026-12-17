@@ -1,10 +1,11 @@
 import {
   createDefaultTitlebarConfig,
   normalizeTitlebarConfig,
+  resolveWidgetLocale,
   TITLEBAR_ACTION_IDS
 } from '../shared/config-schema';
 import { escapeHtml } from '../shared/format';
-import type { AuraConfig, TitlebarActionId, TitlebarQuickActionsConfig } from '../types';
+import type { AuraConfig, TitlebarActionId, TitlebarQuickActionsConfig, WidgetLocale } from '../types';
 import {
   createRafScheduler,
   registerCleanup,
@@ -52,7 +53,7 @@ interface TitlebarLocaleStrings {
   labels: Record<TitlebarActionId, string>;
 }
 
-const TITLEBAR_I18N: Record<AuraConfig['language'], TitlebarLocaleStrings> = {
+const TITLEBAR_I18N: Record<WidgetLocale, TitlebarLocaleStrings> = {
   default: {
     toolbarAria: 'Quick sidebar tools',
     moreSectionTitle: 'Quick Toolbar',
@@ -123,11 +124,8 @@ const TITLEBAR_I18N: Record<AuraConfig['language'], TitlebarLocaleStrings> = {
   }
 };
 
-function getLocale(language: AuraConfig['language']): TitlebarLocaleStrings {
-  if (language === 'zh-CN' || language === 'ja-JP' || language === 'ko-KR') {
-    return TITLEBAR_I18N[language];
-  }
-  return TITLEBAR_I18N.default;
+function getLocale(language: AuraConfig['language'] | WidgetLocale): TitlebarLocaleStrings {
+  return TITLEBAR_I18N[resolveWidgetLocale(language)];
 }
 
 const ACTION_ICON_PATHS: Record<TitlebarActionId, { viewBox: string; path: string; fill?: boolean }> = {
@@ -272,7 +270,6 @@ function announceLive(text: string, delayMs = 0): void {
     region.className = 'ag-sr-only';
     region.setAttribute('role', 'status');
     region.setAttribute('aria-live', 'polite');
-    region.setAttribute('data-ag-no-i18n', 'true');
     document.body.appendChild(region);
   }
   if (!region) return;
@@ -957,7 +954,6 @@ export function renderTitlebarQuickActions(): void {
     container.className = 'ag-tb-quick-actions';
     container.setAttribute('role', 'toolbar');
     container.setAttribute('focusgroup', 'toolbar wrap');
-    container.setAttribute('data-ag-no-i18n', 'true');
     container.style.setProperty('app-region', 'no-drag');
     attachToolbarContainerListeners(container);
   }
@@ -1043,7 +1039,6 @@ export function syncMoreMenuSwitches(): void {
     section = document.createElement('div');
     section.id = TITLEBAR_MORE_SECTION_ID;
     section.className = 'ag-tb-more-section';
-    section.setAttribute('data-ag-no-i18n', 'true');
 
     const stopBubble = (e: Event) => {
       e.stopPropagation();

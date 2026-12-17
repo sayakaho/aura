@@ -68,14 +68,12 @@ export function openFloatingMenu(opts: FloatingMenuOptions): void {
   backdrop.id = FLOATING_MENU_BACKDROP_ID;
   backdrop.className = 'ag-floating-menu-backdrop';
   backdrop.setAttribute('aria-hidden', 'true');
-  backdrop.setAttribute('data-ag-no-i18n', 'true');
 
   const panel = document.createElement('div');
   panel.id = opts.id;
   panel.className = opts.className ? `ag-floating-menu ${opts.className}` : 'ag-floating-menu';
   panel.setAttribute('role', 'menu');
   panel.setAttribute('aria-label', opts.ariaLabel);
-  panel.setAttribute('data-ag-no-i18n', 'true');
   panel.tabIndex = -1;
   panel.innerHTML = opts.html;
 

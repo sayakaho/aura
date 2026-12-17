@@ -1,5 +1,7 @@
 import type {
   AuraConfig,
+  AuraLanguage,
+  HostLocale,
   PanelConfigDTO,
   ResolvedRuntimeModules,
   SelectorsConfig,
@@ -7,8 +9,60 @@ import type {
   ReleaseChannelOption,
   HostVariantOption,
   TitlebarActionId,
-  TitlebarQuickActionsConfig
+  TitlebarQuickActionsConfig,
+  WidgetLocale
 } from '../types';
+
+export const SUPPORTED_HOST_LANGUAGES: readonly HostLocale[] = [
+  'en',
+  'zh-CN',
+  'zh-TW',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'it',
+  'es',
+  'pt-BR',
+  'ru',
+  'vi',
+  'id',
+  'th',
+  'tr',
+  'en-XA'
+] as const;
+
+const HOST_LANGUAGE_SET = new Set<string>(SUPPORTED_HOST_LANGUAGES);
+
+const LANGUAGE_ALIASES: Record<string, AuraLanguage> = {
+  'ja-JP': 'ja',
+  'ko-KR': 'ko'
+};
+
+export function normalizeLanguage(
+  val: unknown,
+  fallback: AuraLanguage = 'default'
+): AuraLanguage {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (trimmed === 'default') return 'default';
+  if (trimmed in LANGUAGE_ALIASES) return LANGUAGE_ALIASES[trimmed];
+  if (HOST_LANGUAGE_SET.has(trimmed)) return trimmed as HostLocale;
+  return fallback;
+}
+
+export function isValidConfigLanguage(val: unknown): boolean {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  return trimmed === 'default' || trimmed in LANGUAGE_ALIASES || HOST_LANGUAGE_SET.has(trimmed);
+}
+
+export function resolveWidgetLocale(language?: string | null): WidgetLocale {
+  if (language === 'zh-CN') return 'zh-CN';
+  if (language === 'ja' || language === 'ja-JP') return 'ja-JP';
+  if (language === 'ko' || language === 'ko-KR') return 'ko-KR';
+  return 'default';
+}
 
 export const TITLEBAR_ACTION_IDS: readonly TitlebarActionId[] = [
   'browser',
@@ -124,9 +178,7 @@ export const DEFAULT_SELECTORS: SelectorsConfig = {
   inputBoxId: 'antigravity.agentSidePanelInputBox',
   branchPillInBox:
     '#antigravity\\.agentSidePanelInputBox [data-testid="branch-pill-trigger"], [id="antigravity.agentSidePanelInputBox"] [data-testid="branch-pill-trigger"], #antigravity\\.agentSidePanelInputBox [aria-label*="Select project" i], [id="antigravity.agentSidePanelInputBox"] [aria-label*="Select project" i]',
-  homeGreeting: '[data-testid="home-greeting"]',
-  excludeI18n:
-    'code, pre, kbd, samp, textarea, input, style, script, noscript, [contenteditable="true"], .prose, .markdown, [class*="chat-message"], [class*="group/file-title"], [data-testid="conversation-row-sidebar"] a[href^="/c/"], [data-testid="conversation-row-sidebar"] span.truncate, #ag-live-metrics-pill, #ag-context-pending-pill, #ag-native-context-pct, #ag-native-context-panel, #ag-live-metrics-tooltip, #ag-overview-context-section, #ag-overview-workspace-section, #ag-overview-ws-menu, #ag-floating-menu-backdrop, #ag-titlebar-quick-actions, #ag-titlebar-more-toolbar-section, #ag-titlebar-plugins-popover'
+  homeGreeting: '[data-testid="home-greeting"]'
 };
 
 export function normalizeReleaseChannel(
@@ -290,12 +342,11 @@ export function normalizeAuraConfig(rawInput: unknown): AuraConfig {
     channelRaw === 'light' || channelRaw === 'dark' || channelRaw === 'auto' ? channelRaw : def.channel;
 
   const langRaw = raw.language;
-  const language: AuraConfig['language'] =
-    langRaw === 'zh-CN' || langRaw === 'ja-JP' || langRaw === 'ko-KR' || langRaw === 'default'
-      ? langRaw
-      : rawModules.i18n === true
-        ? 'zh-CN'
-        : def.language;
+  const language: AuraConfig['language'] = isValidConfigLanguage(langRaw)
+    ? normalizeLanguage(langRaw, def.language)
+    : rawModules.i18n === true
+      ? 'zh-CN'
+      : def.language;
 
   return {
     enabled: asBool(raw.enabled, def.enabled),
@@ -345,8 +396,7 @@ export function normalizeAuraConfig(rawInput: unknown): AuraConfig {
     selectors: {
       inputBoxId: asString(rawSelectors.inputBoxId, def.selectors.inputBoxId),
       branchPillInBox: asString(rawSelectors.branchPillInBox, def.selectors.branchPillInBox),
-      homeGreeting: asString(rawSelectors.homeGreeting, def.selectors.homeGreeting),
-      excludeI18n: asString(rawSelectors.excludeI18n, def.selectors.excludeI18n)
+      homeGreeting: asString(rawSelectors.homeGreeting, def.selectors.homeGreeting)
     },
     allowedOrigins: Array.isArray(raw.allowedOrigins)
       ? raw.allowedOrigins.filter((x): x is string => typeof x === 'string' && x.length > 0)
@@ -413,15 +463,12 @@ export function applyConfigPatch(current: AuraConfig, rawPatch: unknown): AuraCo
 
   let language = current.language;
   if ('language' in root && root.language !== undefined) {
-    if (
-      root.language !== 'default' &&
-      root.language !== 'zh-CN' &&
-      root.language !== 'ja-JP' &&
-      root.language !== 'ko-KR'
-    ) {
-      throw new Error('Invalid config.language: expected default | zh-CN | ja-JP | ko-KR');
+    if (!isValidConfigLanguage(root.language)) {
+      throw new Error(
+        `Invalid config.language: expected default | ${SUPPORTED_HOST_LANGUAGES.join(' | ')}`
+      );
     }
-    language = root.language;
+    language = normalizeLanguage(root.language, current.language);
   }
 
   const nextPresets = { ...current.presets };
@@ -579,7 +626,7 @@ export function applyConfigPatch(current: AuraConfig, rawPatch: unknown): AuraCo
   const nextSelectors = { ...current.selectors };
   if ('selectors' in root && root.selectors !== undefined) {
     const sObj = assertPlainObject(root.selectors, 'config.selectors');
-    for (const key of ['inputBoxId', 'branchPillInBox', 'homeGreeting', 'excludeI18n'] as const) {
+    for (const key of ['inputBoxId', 'branchPillInBox', 'homeGreeting'] as const) {
       const v = assertStringField(sObj, key, 'selectors');
       if (v !== undefined) nextSelectors[key] = v;
     }
@@ -604,7 +651,6 @@ export function applyConfigPatch(current: AuraConfig, rawPatch: unknown): AuraCo
 
 export function resolveRuntimeModules(cfg: AuraConfig, hasSqlite = true): ResolvedRuntimeModules {
   return {
-    i18n: cfg.language !== 'default',
     metrics: cfg.telemetry.enabled && hasSqlite,
     composerWaxSeal: cfg.composer.waxSeal,
     composerCollinear: cfg.composer.collinear,

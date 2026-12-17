@@ -1,5 +1,6 @@
+import { resolveWidgetLocale } from '../shared/config-schema';
 import { escapeHtml } from '../shared/format';
-import type { AuraConfig } from '../types';
+import type { AuraConfig, WidgetLocale } from '../types';
 import {
   createRafScheduler,
   registerCleanup,
@@ -50,7 +51,7 @@ interface OverviewWorkspaceLocale {
   switchBranchHeading: string;
 }
 
-const OVERVIEW_WS_I18N: Record<AuraConfig['language'], OverviewWorkspaceLocale> = {
+const OVERVIEW_WS_I18N: Record<WidgetLocale, OverviewWorkspaceLocale> = {
   default: {
     sectionAria: 'Current workspace and branch',
     folderMenuAria: 'Workspace folder actions',
@@ -125,11 +126,8 @@ const OVERVIEW_WS_I18N: Record<AuraConfig['language'], OverviewWorkspaceLocale> 
   }
 };
 
-function getLocale(language: AuraConfig['language']): OverviewWorkspaceLocale {
-  if (language === 'zh-CN' || language === 'ja-JP' || language === 'ko-KR') {
-    return OVERVIEW_WS_I18N[language];
-  }
-  return OVERVIEW_WS_I18N.default;
+function getLocale(language: AuraConfig['language'] | WidgetLocale): OverviewWorkspaceLocale {
+  return OVERVIEW_WS_I18N[resolveWidgetLocale(language)];
 }
 
 function isMacPlatform(): boolean {
@@ -412,7 +410,6 @@ export function renderOverviewWorkspaceSection(): void {
     section = document.createElement('div');
     section.id = OVERVIEW_WORKSPACE_SECTION_ID;
     section.className = 'ag-ov-ws-section';
-    section.setAttribute('data-ag-no-i18n', 'true');
   }
 
   const nativeTopGroup = Array.from(container.children).find(
